@@ -143,7 +143,7 @@ anti-clockwise from the $x$ direction of the base-frame.
 Part C (Occupancy grid)
 -----------------------
 
-The goal of this part is to create an occupancy grid using LIDAR data.
+The goal of this part is to create an occupancy grid map using LIDAR data.
 
 The measured LIDAR data is stored in the file `lidar_scans.csv`.  This has
 five columns:
@@ -158,15 +158,15 @@ five columns:
 
 5. LIDAR angle (degrees)
 
-Calibration data for the LIDAR is stored in the file `lidar_cal.csv`.  The LIDAR specifications are:
+Calibration data for the LIDAR is stored in the file `lidar_cal.csv`.  This has two columns: true distance (m) and measured distance (m). The LIDAR specifications are:
 
-Minimum range 0.150 m
+* Minimum range 0.150 m
 
-maximum range 6.000 m
+* Maximum range 6.000 m
 
-Range resolution 1 mm
+* Range resolution 1 mm
 
-Angular resolution 1 degree
+* Angular resolution 1 degree
 
 You will need to:
 
@@ -178,23 +178,22 @@ You will need to:
 
 4. Discuss the results.
 
-Hints:
-
-1.  Be careful with Python array indexing when using negative indexes.
-
 
 Report and Code Submission
 --------------------------
 
-By the submission deadline you need to submit your code, along with one short report (twelve A4 sides max., 12pt, excluding title page) and a peer assessment each (half A4 side max.).
+By the submission deadline your group needs to submit a report (twelve A4 sides max., 12pt, excluding title page) and a zip file of your code.  Each student also needs to submit a peer assessment document.
 
 See the report template for what the report should include.
 
 The peer assessments should include:
 
 1. Your group number.
+
 2. A summary of what you (personally) did.
+
 3. A statement of AI tool usage.
+
 4. How you would rate the contributions of you and your partners.  Use the following scoring:
 
 * 3 major contribution
@@ -207,11 +206,10 @@ The peer assessments should include:
 
 * -1 major hindrance
 
-**Note, contribution is a measure of results but not necessarily the time spent. I will interview group with wildly varying peer assessments.**
+**Note, contribution is a measure of results but not necessarily the time spent. I will interview your group if there are wildly varying peer assessments.**
 
 All submissions are through Learn.
 Please submit the report and peer assessment as PDF files.
-Please submit a zip file of your code alongside your report.
 
 
 Assessment (provisional)

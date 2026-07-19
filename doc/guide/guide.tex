@@ -356,10 +356,15 @@ Here's what I suggest you do:
 
 \section{Part C}
 
-For details see Lecture 15, Mapping, in the course reader.  The
-trickiest part of creating an occupancy grid is determining which
-cells the LIDAR beam passes through.  With a narrow beam you can use
-Bresenham's algorithm.
+For details see Lecture 15, Mapping, in the course reader.
+%
+\begin{enumerate}
+\item The trickiest part of creating an occupancy grid is determining
+  which cells the LIDAR beam passes through.  With a narrow beam you
+  can use Bresenham's algorithm.
+
+\item Be careful with Python array indexing when using negative indexes.
+\end{enumerate}
 
 
 \end{document}
