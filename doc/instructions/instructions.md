@@ -240,3 +240,7 @@ In addition, marks are allocated for:
 1. Report writing
 
 A well-written report detailing exactly how you performed each stage of the assignment (using equations, diagrams, and graphs where appropriate) but got poor results will get a better mark than a thrown-together report with perfect results.
+
+The word count will be determined using:
+
+``pdftotext report.pdf - | wc -w``
