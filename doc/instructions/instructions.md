@@ -182,7 +182,7 @@ You will need to:
 Report and Code Submission
 --------------------------
 
-By the submission deadline your group needs to submit a report (twelve A4 sides max., 12pt, excluding title page) and a zip file of your code.  Each student also needs to submit a peer assessment document.
+By the submission deadline your group needs to submit a report (5000 words max., 12pt) and a zip file of your code.  You also need to submit a peer assessment document.
 
 See the report template for what the report should include.
 
