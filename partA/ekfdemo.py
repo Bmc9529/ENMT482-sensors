@@ -6,7 +6,7 @@ M.P. Hayes UCECE
 See ekf.py and section 11.4.1 in ENMT482 course reader for details
 """
 
-from numpy import sqrt, arctan2, zeros, array, loadtxt, cos, sin, loadtxt
+from numpy import sqrt, arctan2, zeros, array, loadtxt, cos, sin, loadtxt, diag
 from scipy.optimize import curve_fit
 
 from ekf import EKF
@@ -34,6 +34,7 @@ zfit = model(r, *params)
 mask = r >= 50.0
 residuals = z[mask] - model(r[mask], *params)
 var = residuals.var(ddof=2)
+R = diag([var, var])
 
 
 print(f'Calibration parameters: a = {params[0]:.3f}, b = {params[1]:.3f}')
