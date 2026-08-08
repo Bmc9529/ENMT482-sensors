@@ -80,9 +80,14 @@ def hv_func(xv):
     `zv` predicted measurement vector
 
     """
+    x, y = xv[0], xv[1]
+    r1 = sqrt((x - xr1)**2 + (y - yr1)**2)
+    r2 = sqrt((x - xr2)**2 + (y - yr2)**2)
 
-    # TODO: Calculate z1 and z2 using sensor model and beacon positions
-    return array((z1, z2))
+    a, b = params
+    z1_pred = a + b * r1
+    z2_pred = a + b * r2
+    return array((z1_pred, z2_pred))
 
 
 def C_func(xv):
@@ -98,10 +103,17 @@ def C_func(xv):
     `C` Jacobian matrix evaluated at state estimate
 
     """
+    x, y = xv[0], xv[1]
+    r1 = sqrt((x - xr1)**2 + (y - yr1)**2)
+    r2 = sqrt((x - xr2)**2 + (y - yr2)**2)
 
-    # TODO: Calculate Jacobian matrix to linearise sensor model and
-    # evaluate at xv to find C.
+    a, b = params
 
+    C = zeros((2, 4))
+    C[0, 0] = b * (x - xr1) / r1
+    C[0, 1] = b * (y - yr1) / r1
+    C[1, 0] = b * (x - xr2) / r2
+    C[1, 1] = b * (y - yr2) / r2
     return C
 
 
@@ -113,23 +125,36 @@ measurements = array((z1, z2))
 # There is no control input
 uv = 0
 
-ekf = EKF(xv0, P0)
+# ekf = EKF(xv0, P0)
 
-for n in range(N):
+# for n in range(N):
 
-    # TODO: Determine process noise covariance matrix Q
+#     # TODO: Determine process noise covariance matrix Q
 
-    ekf.predict(uv, A, gv_func, Q)
+#     ekf.predict(uv, A, gv_func, Q)
 
-    zv = measurements[:, n]
+#     zv = measurements[:, n]
 
-    # TODO: Handle measurement outliers
+#     # TODO: Handle measurement outliers
 
-    # TODO: Determine sensor noise covariance matrix R
+#     # TODO: Determine sensor noise covariance matrix R
 
-    C = C_func(ekf.xv)
-    ekf.update(zv, C, hv_func, R)
+#     C = C_func(ekf.xv)
+#     ekf.update(zv, C, hv_func, R)
 
-    # TODO: Save history of state mean and covariance for plotting
+#     # TODO: Save history of state mean and covariance for plotting
 
-# TODO: Plot results
+# # TODO: Plot results
+
+def check_jacobian(xv, eps=1e-5):
+    C_analytic = C_func(xv)
+    C_numeric = np.zeros((2, 4))
+    for i in range(4):
+        dx = np.zeros(4)
+        dx[i] = eps
+        C_numeric[:, i] = (hv_func(xv + dx) - hv_func(xv - dx)) / (2 * eps)
+    print("Analytic:\n", C_analytic)
+    print("Numeric:\n", C_numeric)
+    print("Max diff:", np.max(np.abs(C_analytic - C_numeric)))
+
+check_jacobian(xv0)
