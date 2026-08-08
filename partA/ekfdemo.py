@@ -37,7 +37,10 @@ xv0  = np.array([x[0], y[0], (x[1]-x[0])/(t[1]-t[0]), (y[1] - y[0])/((t[1]-t[0])
 P0 = diag([1, 1, 0.1, 0.1])
 
 # TODO: Define motion model matrix A
-
+A = np.array([[1, 0, t[1]-t[0],         0],
+              [0, 1,         0, t[1]-t[0]],
+              [0, 0,         1,         0],
+              [0, 0,         0,         1]])
 
 
 
@@ -57,9 +60,8 @@ def gv_func(xv, uv):
     `xvp` predicted state vector
 
     """
-    
-
     # TODO: Return predicted state vector using motion model
+    xvp = A @ xv  # Assuming no control input, the predicted state is obtained by applying the motion model matrix A to the current state vector xv
     return xvp
 
 
