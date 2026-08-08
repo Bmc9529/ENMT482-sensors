@@ -30,15 +30,11 @@ residuals = z[mask] - model(r[mask], *params)
 var = residuals.var(ddof=2)
 R = diag([var, var])
 
-
-print(f'Calibration parameters: a = {params[0]:.3f}, b = {params[1]:.3f}')
-print(f'Calibration variance: {var:.3f}')
-
-
 # TODO: Define initial mean of state vector xv0
 xv0  = np.array([x[0], y[0], (x[1]-x[0])/(t[1]-t[0]), (y[1] - y[0])/((t[1]-t[0]))])  # Example initial state [x_position, y_position, x_velocity, y_velocity]
-# TODO: Define initial covariance of state vector P0
 
+# TODO: Define initial covariance of state vector P0
+P0 = diag([1, 1, 0.1, 0.1])
 
 # TODO: Define motion model matrix A
 
