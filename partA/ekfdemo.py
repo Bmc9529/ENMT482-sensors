@@ -5,6 +5,9 @@ M.P. Hayes UCECE
 
 See ekf.py and section 11.4.1 in ENMT482 course reader for details
 """
+from copy import error
+
+import matplotlib.pyplot as plot
 import numpy as np
 from numpy import sqrt, arctan2, zeros, array, loadtxt, cos, sin, loadtxt, diag
 from scipy.optimize import curve_fit
@@ -12,39 +15,44 @@ from scipy.optimize import curve_fit
 from ekf import EKF
 
 t, x, y, z1, z2 = loadtxt('partA\\training.csv', skiprows=1, delimiter=',').T
+N = len(t)
+dt = t[1] - t[0]  # Time step
+A = np.array([  [1,     0,         dt,        0],
+                [0,     1,         0,         dt],
+                [0,     0,         1,         0],
+                [0,     0,         0,         1]])
+
+P0 = diag([1, 1, 0.1, 0.1])
+xv0  = np.array([
+    x[0], 
+    y[0], 
+    (x[1]-x[0])/(dt), 
+    (y[1] - y[0])/(dt)]
+    )  # Example initial state [x_position, y_position, x_velocity, y_velocity]
+#NOte the extra notes give the f vector wrong it is flipped the wrong way with the position and velocity terms in the order
+# [velocity, ponsition] instead of [position, velocity] so I have corrected it here
+F = np.array([  
+                [1/2*dt**2,         0],
+                [0,         1/2*dt**2],
+                [dt,                0],
+                [0,                 dt],
+            
+            ])
+measurements = array((z1, z2))
+uv = 0
 
 # Beacon positions
 xr1, yr1 = 0, 0
 xr2, yr2 = 1000, 0
 
 
-r, z = loadtxt('partA/ankh.csv', skiprows=1, delimiter=',').T
 
-def model(r, a, b):
-    return (a + b * r) * (r >= 50.0)
-
-params, cov = curve_fit(model, r, z, p0=[-5, 0.2])
-zfit = model(r, *params)
-mask = r >= 50.0
-residuals = z[mask] - model(r[mask], *params)
-var = residuals.var(ddof=2)
-R = diag([var, var])
-
-# TODO: Define initial mean of state vector xv0
-xv0  = np.array([x[0], y[0], (x[1]-x[0])/(t[1]-t[0]), (y[1] - y[0])/((t[1]-t[0]))])  # Example initial state [x_position, y_position, x_velocity, y_velocity]
-
-# TODO: Define initial covariance of state vector P0
-P0 = diag([1, 1, 0.1, 0.1])
-
-# TODO: Define motion model matrix A
-A = np.array([[1, 0, t[1]-t[0],         0],
-              [0, 1,         0, t[1]-t[0]],
-              [0, 0,         1,         0],
-              [0, 0,         0,         1]])
 
 
 
 
+def model(r, a, b):
+    return (a + b * r) * (r >= 50.0)
 
 def gv_func(xv, uv):
     """
@@ -61,7 +69,7 @@ def gv_func(xv, uv):
 
     """
     # TODO: Return predicted state vector using motion model
-    xvp = A @ xv  # Assuming no control input, the predicted state is obtained by applying the motion model matrix A to the current state vector xv
+    xvp = A @ xv + uv # Assuming no control input, the predicted state is obtained by applying the motion model matrix A to the current state vector xv
     return xvp
 
 
@@ -115,35 +123,212 @@ def C_func(xv):
     return C
 
 
-N = len(t)
 
-# Measurements
-measurements = array((z1, z2))
 
-# There is no control input
-uv = 0
+def predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist):
+    for n in range(1, N):
+        
+        ekf.predict(uv, A, gv_func, Q)
+        
+            
+        # TODO: Determine process noise covariance matrix Q
 
-# ekf = EKF(xv0, P0)
+        #IDK IF I NEED TO DO THIS EVERY STEP
 
-# for n in range(N):
+        zv = measurements[:, n]
+        # [true, true] if both measurements are valid, [true, false] if only the first is valid, [false, true] if only the second is valid, [false, false] if neither is valid
+        # when one becon drops out it catches it
+        ok = zv != 0 
+        h = hv_func(ekf.xv)
+        # TODO: Handle measurement outliers
+        C = C_func(ekf.xv)
+        R_now = R(ekf.xv) if callable(R) else R
 
-#     # TODO: Determine process noise covariance matrix Q
+        for becon in range(len(ok)):
+            if ok[becon]:
+                S = C[becon] @ ekf.P @ C[becon].T + R_now[becon, becon]
+                innov = zv[becon] - h[becon]
+                d2 = innov**2 / S
+                #outlier -> mark this as a bad becon and don't update the filter with this measurement
+                if d2 >= 9:
+                    ok[becon] = False
+        if np.any(ok):
+            idx = np.where(ok)[0]
+            
+            ekf.update(
+                zv[idx], 
+                C[idx], 
+                lambda xv, I=idx: hv_func(xv)[I], 
+                R_now[np.ix_(idx, idx)])
+            for col, j in enumerate(idx):     # ekf.K is 4 x len(idx)
+                K_hist[n, :, j] = ekf.K[:, col]
+        # TODO: Determine sensor noise covariance matrix R
+        #DONE AT THE START OF THE CODE 
+        #idk if i need to do this every step AS WELL
+        
+        # TODO: Save history of state mean and covariance for plotting
+        xv_hist[n] = ekf.xv
+        P_hist[n] = ekf.P
 
-#     ekf.predict(uv, A, gv_func, Q)
+def hv_func_nakh(xv, a_n, b_n):
+    r1 = sqrt((xv[0]-xr1)**2+(xv[1]-yr1)**2); r2 = sqrt((xv[0]-xr2)**2+(xv[1]-yr2)**2)
+    return array((a_n + b_n*r1, a_n + b_n*r2))
+def C_func_nakh(xv, b_n):
+    r1 = sqrt((xv[0]-xr1)**2+(xv[1]-yr1)**2); r2 = sqrt((xv[0]-xr2)**2+(xv[1]-yr2)**2)
+    C = zeros((2,4))
+    C[0,0]=b_n*(xv[0]-xr1)/r1; C[0,1]=b_n*(xv[1]-yr1)/r1
+    C[1,0]=b_n*(xv[0]-xr2)/r2; C[1,1]=b_n*(xv[1]-yr2)/r2
+    return C
+def R_func_nakh(xv, s0, s1):
+    r1 = sqrt((xv[0]-xr1)**2+(xv[1]-yr1)**2); r2 = sqrt((xv[0]-xr2)**2+(xv[1]-yr2)**2)
+    return diag([(s0+s1*r1)**2, (s0+s1*r2)**2])
 
-#     zv = measurements[:, n]
+def inverse_hv_func(zv):
+    """
+    Inverse sensor model in terms of measurement vector
+    Parameters
+    ----------
+    `zv` measurement vector
+    Returns
+    -------
+    `xv` predicted state vector
+    """
+    z1, z2 = zv
+    a, b = params
+    r1 = (z1 - a) / b
+    r2 = (z2 - a) / b
 
-#     # TODO: Handle measurement outliers
+    # Beacons lie on the x-axis (yr1 = yr2 = 0): radical line is vertical, so solve x first
+    x = (r1**2 - r2**2 + xr2**2 - xr1**2) / (2 * (xr2 - xr1))
 
-#     # TODO: Determine sensor noise covariance matrix R
+    disc = r1**2 - (x - xr1)**2
+    if disc < 0:                                  # circles don't reach: no fix
+        return array((np.nan, np.nan, 0, 0))
+    y = yr1 + np.sqrt(disc)                        # + = upper crossing (drone flies at y>0)
 
-#     C = C_func(ekf.xv)
-#     ekf.update(zv, C, hv_func, R)
+    return array((x, y, 0, 0))
+def dead_reckoning(xv0, dt, N):
+    """
+    Dead reckoning using constant velocity model.
+    Parameters
+    ----------
+    `xv0` initial state vector
+    `dt` time step
+    `N` number of steps
+    Returns
+    -------
+    `xv_hist` history of state vectors
+    """
+    xv_hist = np.zeros((N, 4))
+    xv_hist[0] = xv0
+    for n in range(1, N):
+        xv_hist[n] = gv_func(xv_hist[n-1], 0)  # No control input
+    return xv_hist
+def plot_errors(t, err_x, err_y, P_hist):
+    """
+    Plot EKF position estimation errors with 3-sigma bounds.
 
-#     # TODO: Save history of state mean and covariance for plotting
+    Parameters
+    ----------
+    `t` time vector
+    `err_x` error in x position
+    `err_y` error in y position
+    `P_hist` history of covariance matrices
 
-# # TODO: Plot results
+    """
+    
+    sigma_x = np.sqrt(P_hist[:, 0, 0])
+    sigma_y = np.sqrt(P_hist[:, 1, 1])
+    fig, (ax1, ax2) = plot.subplots(2, 1, sharex=True)
+    fig.suptitle('EKF Position Estimation Errors')
+    ax1.plot(t, err_x, label='Error in x')
+    ax1.fill_between(t, -3*sigma_x, 3*sigma_x, color='gray', alpha=0.5, label='3-sigma bounds')
+    ax1.set_ylabel('Error in x (m)')
+    ax1.legend()
+    ax2.plot(t, err_y, label='Error in y')
+    ax2.fill_between(t, -3*sigma_y, 3*sigma_y, color='gray', alpha=0.5, label='3-sigma bounds')
+    ax2.set_xlabel('Time (s)')
+    ax2.set_ylabel('Error in y (m)')
+    ax2.legend()
+    plot.show()
+def plot_errors_all(t, ekf_ex, ekf_ey, sen_ex, sen_ey, dr_ex, dr_ey, P_hist):
+    sigma_x = np.sqrt(P_hist[:, 0, 0])
+    sigma_y = np.sqrt(P_hist[:, 1, 1])
+    fig, ax = plot.subplots(2, 2, figsize=(12, 7), sharex=True)
 
+    rows = [('x', ekf_ex, sen_ex, dr_ex, sigma_x),
+            ('y', ekf_ey, sen_ey, dr_ey, sigma_y)]
+
+    for i, (lab, eek, esen, edr, sig) in enumerate(rows):
+        for j in range(2):                       # col 0 = zoom, col 1 = full
+            a = ax[i, j]
+            a.axhline(0, color='k', lw=0.5)
+            a.plot(t, edr,  color='tab:red',    lw=1,   label='Dead reckoning')
+            a.plot(t, esen, color='tab:orange', ms=3, label='Sensor only')
+            a.plot(t, eek,  color='tab:blue',   lw=1.5, label='EKF')
+            
+            a.set_ylabel(f'{lab} error (m)')
+            a.set_ylim([-5, 5] if j == 0 else [-50, 50])
+            
+            if i == 0: a.set_title(['Zoomed (±5 m)', 'Full scale'][j]) 
+            if i == 1: a.set_xlabel('Time (s)')
+    ax[0, 0].legend(fontsize=8, loc='upper right')
+    fig.suptitle('Position error vs time — EKF, sensor-only, dead-reckoning')
+    fig.tight_layout()
+    plot.show()
+def plot_trajectory(axes, x, y, xt, yt, visibility, label=None):
+    """One estimated trajectory over the true path, coloured by beacon visibility."""
+    if len(visibility) != len(x):
+        raise ValueError("visibility must match x, y length")
+    axes.plot(xt, yt, '-', color='gray', alpha=0.4, label='True')     # reference path
+    colours = np.array(['red', 'orange', 'blue'])                     # 0, 1, 2 visible
+    vis = np.clip(visibility, 0, 2).astype(int)
+    axes.scatter(x, y, s=8, c=colours[vis], label=label)
+    axes.set_xlabel('x (m)'); axes.set_ylabel('y (m)')
+    axes.set_title(label); axes.legend(fontsize=8)
+def plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibility):
+    fig, ax = plot.subplots(2, 2, figsize=(12, 7))
+    fig.suptitle('Trajectories coloured by beacon visibility (red=0, orange=1, blue=2)')
+
+    plot_trajectory(ax[0, 0], xv_hist[:, 0],  xv_hist[:, 1],  x, y, visibility, 'EKF')
+    plot_trajectory(ax[0, 1], sensor_xy[:, 0], sensor_xy[:, 1], x, y, visibility, 'Sensor only')
+    plot_trajectory(ax[1, 0], dr_hist[:, 0],  dr_hist[:, 1],  x, y, visibility, 'Dead reckoning')
+
+    # bottom-right: all three overlaid, no colour coding
+    a = ax[1, 1]
+    a.plot(x, y, '-', color='gray', alpha=0.4, label='True')
+    a.plot(xv_hist[:, 0],  xv_hist[:, 1],  label='EKF')
+    a.plot(sensor_xy[:, 0], sensor_xy[:, 1], '.', ms=3, label='Sensor only')
+    a.plot(dr_hist[:, 0],  dr_hist[:, 1],  label='Dead reckoning')
+    a.set_title('All estimations'); a.legend(fontsize=8)
+
+    fig.tight_layout(); plot.show()
+def plot_kalman_gain(t, K_hist):
+    fig, axg = plot.subplots()
+    axg.plot(t, K_hist[:, 0, 0], label='K[x, beacon1]')
+    axg.plot(t, K_hist[:, 1, 1], label='K[y, beacon2]')
+    axg.set_xlabel('Time (s)'); axg.set_ylabel('Kalman gain'); axg.legend()
+    axg.set_title('Kalman gains vs time'); plot.show()
+def run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N):
+    ekf = EKF(xv0, P0)
+    xv_hist = np.zeros((N, 4))
+    P_hist = np.zeros((N, 4, 4))
+    K_hist = np.zeros((N, 4, 2))  # Kalman gain history
+
+    xv_hist[0] = xv0
+    P_hist[0] = P0
+
+    uv = np.zeros(4)  # No control input
+
+    predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist)
+
+    return xv_hist, P_hist, K_hist      
+def find_process_noise_covariance(x, dt):
+    a = np.diff(x, n=2) / dt**2  # Example process noise covariance based on acceleration
+    sigma_A2 = a.var(ddof=1) 
+    Q = F @ F.T * sigma_A2
+
+    return Q  
 def check_jacobian(xv, eps=1e-5):
     C_analytic = C_func(xv)
     C_numeric = np.zeros((2, 4))
@@ -154,5 +339,98 @@ def check_jacobian(xv, eps=1e-5):
     print("Analytic:\n", C_analytic)
     print("Numeric:\n", C_numeric)
     print("Max diff:", np.max(np.abs(C_analytic - C_numeric)))
+def find_R_from_residuals(r, z):
+    global params
+    params, _ = curve_fit(model, r, z, p0=[-5, 0.2])
+    mask = r >= 50.0
+    residuals = z[mask] - model(r[mask], *params)
+    var = residuals.var(ddof=2)
+    R = diag([var, var])
+    return R
+    
+def load_file(filename):
+    data = loadtxt(filename, skiprows=1, delimiter=',')
+    return data.T  # Transpose to get columns as separate arrays
+if __name__ == "__main__":
+    
+    
+    r, z = load_file('partA/ankh.csv')
+    r_nakh, z_nakh = load_file('partA/nakh.csv')
 
-check_jacobian(xv0)
+    R = find_R_from_residuals(r, z)
+    
+
+    # initialise_ekf only needs to hand you the SETUP; run_ekf produces the histories
+    Q = find_process_noise_covariance(x, dt)
+    
+    xv_hist, P_hist, K_hist = run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N)    
+    
+    print('final state:', xv_hist[-1])
+    print('final covariance:\n', P_hist[-1])
+    print('final pos std: %.3f, %.3f m' % (np.sqrt(P_hist[-1,0,0]), np.sqrt(P_hist[-1,1,1])))
+    err_x_ekf = xv_hist[:, 0] - x
+    err_y_ekf = xv_hist[:, 1] - y
+    
+    
+    sensor_xy = np.full((N, 2), np.nan)
+    for n in range(N):
+        if z1[n] == 0 or z2[n] == 0:      # occluded -> no fix, leave NaN
+            continue
+        sensor_xy[n] = inverse_hv_func(measurements[:, n])[:2]
+    err_x_sen = sensor_xy[:, 0] - x
+    err_y_sen = sensor_xy[:, 1] - y
+    
+    dr_hist = dead_reckoning(xv0, dt, N)
+    err_x_dr = dr_hist[:, 0] - x
+    err_y_dr = dr_hist[:, 1] - y
+    
+    check_jacobian(xv0)
+    plot_errors(t, err_x_ekf, err_y_ekf, P_hist)
+    plot_errors_all(t, err_x_ekf, err_y_ekf, err_x_sen, err_y_sen, err_x_dr, err_y_dr, P_hist)
+    plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibility = (z1 != 0).astype(int) + (z2 != 0).astype(int))   # 0, 1, or 2)
+    plot_kalman_gain(t, K_hist)
+    
+    
+    # ================= NAKH =================
+    m = z_nakh != 0
+    rr, zz = r_nakh[m], z_nakh[m]
+    params_nakh, _ = curve_fit(model, rr, zz, p0=[-5, 0.2],
+                               method='trf', loss='soft_l1', f_scale=1.0)
+    a_n, b_n = params_nakh
+    resid = zz - model(rr, *params_nakh)
+    clean = np.abs(resid) < 3 * np.median(np.abs(resid)) * 1.5
+    rc, ec = rr[clean], resid[clean]
+    edges = np.linspace(rc.min(), rc.max(), 11); mids = (edges[:-1]+edges[1:])/2
+    stds = np.array([ec[(rc>=lo)&(rc<hi)].std() for lo,hi in zip(edges[:-1],edges[1:])])
+    s1, s0 = np.polyfit(mids, stds, 1)          # sigma(r) = s0 + s1*r
+    
+    print('Nakh: a=%.3f b=%.4f  sigma(r)=%.4f+%.5f r' % (a_n, b_n, s0, s1))
+    # run on test.csv (no ground truth -> bootstrap start by trilateration)
+    tt, tz1, tz2 = load_file('partA/test.csv')
+    
+    test_meas = array((tz1, tz2))
+    r1_0 = (tz1[0]-a_n)/b_n; r2_0 = (tz2[0]-a_n)/b_n
+    x0 = (r1_0**2 - r2_0**2 + xr2**2 - xr1**2) / (2*(xr2-xr1))
+    y0 = yr1 + sqrt(r1_0**2 - (x0-xr1)**2)
+    xv0_test = array([x0, y0, 0, 0])
+    P0_test = diag([50, 50, 50, 50])            # large: shaky seed
+    Nt = len(tt)
+
+    xv_n, P_n, K_n = run_ekf(
+        xv0_test, P0_test, A, gv_func, Q, test_meas,
+        lambda xv: C_func_nakh(xv, b_n),
+        lambda xv: hv_func_nakh(xv, a_n, b_n),
+        lambda xv: R_func_nakh(xv, s0, s1),
+        Nt)
+    print('Nakh final pos std: %.3f, %.3f m' % (np.sqrt(P_n[-1,0,0]), np.sqrt(P_n[-1,1,1])))
+    # deliverable: trajectory + uncertainty (NO error plot — no truth)
+    sig = np.sqrt(P_n[:,0,0] + P_n[:,1,1])            # total position std (m)
+    fig, (a1, a2) = plot.subplots(1, 2, figsize=(12,5))
+    a1.plot(xv_n[:,0], xv_n[:,1], '.-', ms=3); a1.plot(xv_n[0,0], xv_n[0,1], 'go', label='start')
+    
+    a1.plot([xr1,xr2],[yr1,yr2],'rs', label='beacons')
+    
+    a1.set_xlabel('x (m)'); a1.set_ylabel('y (m)'); a1.set_title('Nakh EKF path (test.csv)'); a1.legend()
+    a2.plot(tt, np.sqrt(P_n[:,0,0]), label='x std'); a2.plot(tt, np.sqrt(P_n[:,1,1]), label='y std')
+    a2.set_xlabel('Time (s)'); a2.set_ylabel('Position std (m)'); a2.set_title('Uncertainty vs time'); a2.legend()
+    fig.tight_layout(); plot.show()
