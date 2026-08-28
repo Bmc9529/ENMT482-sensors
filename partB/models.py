@@ -10,6 +10,23 @@ from numpy import cos, sin, tan, arccos, arcsin, arctan2, sqrt, exp
 from numpy.random import randn
 from utils import gauss, wraptopi, angle_difference
 
+alpha1 = 0.05     # rot noise from rotating   (tune)
+alpha2 = 0.01     # rot noise from translating (small; data unreliable, keep low)
+alpha3 = 0.3      # trans noise from translating (~ from data: 0.32)
+alpha4 = 0.01     # trans noise from rotating   (data said ~0, keep small)
+
+def sample(var):
+    """Calculates a normal distribution for the modtion model, samples from a guass
+    
+    Parameters
+    ----------        
+    var: variance
+    
+    Returns
+    -------
+    random sample
+    """
+    return randn() * sqrt(var)
 
 def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt):
     """Apply motion model and return updated array of particle_poses.
@@ -37,18 +54,39 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt):
 
     """
 
-    M = particle_poses.shape[0]
+
+    M = particle_poses.shape[0] # in the map frame
+    #odomety is in the map frame
+    ##sepeed is in the robot frame
+    delta_odom = odom_pose - odom_pose_prev
     
+    delta_trans_x, delta_trans_y = delta_odom[:2]
+    delta_rot = delta_odom[2]
+    
+    rot_1 = angle_difference(odom_pose_prev[2], arctan2(delta_trans_y, delta_trans_x))
+    range_robot = sqrt((delta_trans_y**2 + delta_trans_x**2))
+    
+    rot_2 = delta_rot - rot_1
+    
+    
+
     # TODO.  For each particle calculate its predicted pose plus some
     # additive error to represent the process noise.  With this demo
     # code, the particles move in the -y direction with some Gaussian
     # additive noise in the x direction.  Hint, to start with do not
     # add much noise.
 
-    for m in range(M):
-        particle_poses[m, 0] += randn(1) * 0.1
-        particle_poses[m, 1] -= 0.1
+    # apply noise in here becuase each particle needs to get a differnet noise deistribution
     
+    for m in range(M):
+        estimated_rot_1 = rot_1 - sample(alpha1*rot_1**2 + alpha2*range_robot**2)
+        estimated_trans = range_robot - sample(alpha3*range_robot**2 + alpha4*(rot_1 + rot_2)**2)
+        estimated_rot_2 = rot_2 - sample(alpha1*rot_2**2 + alpha2*range_robot**2)
+        angle = particle_poses[m, 2]
+        particle_poses[m, 2] += estimated_rot_1 + estimated_rot_2
+        particle_poses[m, 0] += estimated_trans * cos(angle + estimated_rot_1)
+        particle_poses[m, 1] += estimated_trans * sin(angle + estimated_rot_1)        
+
     return particle_poses
 
 

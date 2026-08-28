@@ -141,6 +141,7 @@ def predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R,
         ok = zv != 0 
         h = hv_func(ekf.xv)
         # TODO: Handle measurement outliers
+        
         C = C_func(ekf.xv)
         R_now = R(ekf.xv) if callable(R) else R
 
