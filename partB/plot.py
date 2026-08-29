@@ -126,11 +126,11 @@ def plot_path_with_visibility(axes, poses, fmt='-', colours=('red', 'green'),
         if visibility[n] == visibility[m]:
             continue
         axes.plot(x[k:n], y[k:n], fmt, label=label,
-                  color=colours[visibility[m]])
+                  color=colours[int(visibility[m])])
         m = n
         k = n - 1
 
-    axes.plot(x[k:n], y[k:n], fmt, label=label, color=colours[visibility[m]])
+    axes.plot(x[k:n], y[k:n], fmt, label=label, color=colours[int(visibility[m])])
 
 
 def plot_beacons(axes, beacons, colour='blue', label=None):

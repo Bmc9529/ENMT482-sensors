@@ -103,7 +103,7 @@ axes.figure.canvas.flush_events()
 start_step = 50
 
 # TODO: Number of particles, you may need more or fewer!
-Nparticles = 100
+Nparticles = 300
 
 # TODO: How many steps between display updates
 display_steps = 10
@@ -133,8 +133,9 @@ est_poses = zeros((Nposes, 3))
 plot_particles(axes, poses, weights)
 axes.set_title('Push space to start/stop, dot to move one step, q to quit...')
 wait_until_key_pressed()
+get_key()   # discard the key used to start, else the loop reads it and pauses immediately
 
-state = 'run'
+state = 'run' 
 display_step_prev = 0
 for n in range(start_step + 1, Nposes):
 
@@ -152,9 +153,8 @@ for n in range(start_step + 1, Nposes):
         weights *= sensor_model(poses, beacon_pose, beacon_loc)
 
         if sum(weights) < 1e-50:
-            print('All weights are close to zero, you are lost...')
-            # TODO: Do something to recover
-            break
+            print('All weights ~0 at step %d - resetting to uniform' % n)
+            weights = ones(Nparticles)  
 
         if is_degenerate(weights):
             print('Resampling %d' % n)
