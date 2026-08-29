@@ -26,7 +26,7 @@ from plot import (plot_particles, plot_beacons, plot_path, keypress_handler,
 from transform import find_transform, transform_pose
 from numpy import genfromtxt, isnan, zeros, ones
 from numpy.random import uniform, seed
-
+from numpy import pi   
 
 seed(1)
 
@@ -103,7 +103,7 @@ axes.figure.canvas.flush_events()
 start_step = 50
 
 # TODO: Number of particles, you may need more or fewer!
-Nparticles = 300
+Nparticles = 2000
 
 # TODO: How many steps between display updates
 display_steps = 10
@@ -111,13 +111,9 @@ display_steps = 10
 # TODO: Set initial belief.  This assumes a uniform distribution for the pose
 # around the known starting pose.  It simplifies the localisation to a
 # tracking problem.
-start_pose = slam_poses[start_step]
-Xmin = start_pose[0] - 0.1
-Xmax = start_pose[0] + 0.1
-Ymin = start_pose[1] - 0.1
-Ymax = start_pose[1] + 0.1
-Tmin = start_pose[2] - 0.1
-Tmax = start_pose[2] + 0.1
+Xmin, Xmax = beacon_locs[:, 0].min() - 1, beacon_locs[:, 0].max() + 1
+Ymin, Ymax = beacon_locs[:, 1].min() - 1, beacon_locs[:, 1].max() + 1
+Tmin, Tmax = -pi, pi
 
 weights = ones(Nparticles)
 poses = zeros((Nparticles, 3))
@@ -153,8 +149,10 @@ for n in range(start_step + 1, Nposes):
         weights *= sensor_model(poses, beacon_pose, beacon_loc)
 
         if sum(weights) < 1e-50:
-            print('All weights ~0 at step %d - resetting to uniform' % n)
-            weights = ones(Nparticles)  
+            print('Lost at %d - global re-scatter' % n)
+            for m in range(Nparticles):
+                poses[m] = (uniform(Xmin, Xmax), uniform(Ymin, Ymax), uniform(Tmin, Tmax))
+            weights = ones(Nparticles)
 
         if is_degenerate(weights):
             print('Resampling %d' % n)
