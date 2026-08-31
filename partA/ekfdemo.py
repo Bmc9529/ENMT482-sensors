@@ -324,12 +324,12 @@ def run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N):
     predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist)
 
     return xv_hist, P_hist, K_hist      
-def find_process_noise_covariance(x, dt):
-    a = np.diff(x, n=2) / dt**2  # Example process noise covariance based on acceleration
-    sigma_A2 = a.var(ddof=1) 
-    Q = F @ F.T * sigma_A2
-
-    return Q  
+def find_process_noise_covariance(x, y, dt):
+    ax = np.diff(x, n=2) / dt**2          # x-acceleration
+    ay = np.diff(y, n=2) / dt**2          # y-acceleration
+    Cov_A = np.diag([ax.var(ddof=1), ay.var(ddof=1)])   # 2x2, one variance per axis
+    Q = F @ Cov_A @ F.T         
+    return Q
 def check_jacobian(xv, eps=1e-5):
     C_analytic = C_func(xv)
     C_numeric = np.zeros((2, 4))
@@ -362,7 +362,7 @@ if __name__ == "__main__":
     
 
     # initialise_ekf only needs to hand you the SETUP; run_ekf produces the histories
-    Q = find_process_noise_covariance(x, dt)
+    Q = find_process_noise_covariance(x, y, dt)
     
     xv_hist, P_hist, K_hist = run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N)    
     
