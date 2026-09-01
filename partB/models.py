@@ -125,20 +125,20 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
     angle = arctan2(beacon_pose[1],beacon_pose[0])    
     
  
-    for m in range(M):
-        dx = beacon_loc[0] - particle_poses[m, 0]
-        dy = beacon_loc[1] - particle_poses[m, 1]
+    for particle_m in range(M):
+        dx = beacon_loc[0] - particle_poses[particle_m, 0]
+        dy = beacon_loc[1] - particle_poses[particle_m, 1]
         
-        range_camera_frame = sqrt((beacon_loc[0]-particle_poses[m, 0])**2+(beacon_loc[1] - particle_poses[m, 1])**2)
-        angle_bearing = angle_difference(particle_poses[m, 2], arctan2(dy, dx))
+        range_camera_frame = sqrt(dx**2 + dy**2)
+        angle_bearing = angle_difference(particle_poses[particle_m, 2], arctan2(dy, dx))
         
-        range_variance = range_variance_gain * range_camera_frame ** 2 # Since the variance 
-        angle_variance = range_to_angle_variance_gain * range_camera_frame ** 2 # Since the variance 
+        range_estimate_variance = range_variance_gain * range_camera_frame ** 2 # Since the variance 
+        angle_estimate_variance = range_to_angle_variance_gain * range_camera_frame ** 2 # Since the variance 
         
         range_diff = range_camera_frame - r
         angle_diff = angle_difference(angle, angle_bearing)
-        distribution_range = gauss(range_diff, 0, range_variance)
-        distribution_angle = gauss(angle_diff, 0 , angle_variance)
-        particle_weights[m] = distribution_angle* distribution_range
+        distribution_range = gauss(range_diff, 0, range_estimate_variance)
+        distribution_angle = gauss(angle_diff, 0 , angle_estimate_variance)
+        particle_weights[particle_m] = distribution_angle* distribution_range
         
     return particle_weights
