@@ -16,8 +16,13 @@ alpha2_rotating_noise_trans = 0.005     # small; data unreliable, keep low
 alpha3_translating_noise_trans = 0.15     
 alpha4_translating_noise_rot = 0.005    # keep small
 
-range_to_angle_variance_gain = 0.05 # beacon measurement noise
-range_variance_gain = 0.05 # beacon measurement noise, proportional to range
+
+# ASSUME THAT var(x) = var(y), and independent, then var(r) = var(x or y)
+# thus because we were told var(x) = k*r^2, then var(r) = k*r^2, and var(theta) = k
+# Aka gaussian Isotropic noise
+beacon_variance_measurement_gain = 0.05 
+
+
 
 def sample(var):
     """Calculates a normal distribution for the modtion model, samples from a guass
@@ -80,9 +85,9 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt):
     # apply noise in here becuase each particle needs to get a differnet noise deistribution
     
     for m in range(M):
-        estimated_rot_1 = rot_1 - sample(alpha1*rot_1**2 + alpha2*range_robot**2)
-        estimated_trans = range_robot - sample(alpha3*range_robot**2 + alpha4*(rot_1**2 + rot_2**2))
-        estimated_rot_2 = rot_2 - sample(alpha1*rot_2**2 + alpha2*range_robot**2)
+        estimated_rot_1 = rot_1 - sample(alpha1_rotating_noise_rot*rot_1**2 + alpha2_rotating_noise_trans*range_robot**2)
+        estimated_trans = range_robot - sample(alpha3_translating_noise_trans*range_robot**2 + alpha4_translating_noise_rot*(rot_1**2 + rot_2**2))
+        estimated_rot_2 = rot_2 - sample(alpha1_rotating_noise_rot*rot_2**2 + alpha2_rotating_noise_trans*range_robot**2)
 
         angle = particle_poses[m, 2]
         particle_poses[m, 2] = wraptopi(angle + estimated_rot_1 + estimated_rot_2)   # wrap FINAL only
@@ -121,24 +126,28 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
     
     # TODO.  For each particle calculate its weight based on its pose,
     # the relative beacon pose, and the beacon location.
-    r = sqrt((beacon_pose[0])**2 + beacon_pose[1]**2)
-    angle = arctan2(beacon_pose[1],beacon_pose[0])    
+
+    ### Is this the robot?
+    robot_range_to_beacon = sqrt((beacon_pose[0])**2 + beacon_pose[1]**2)
+    robot_local_angle_to_beacon = beacon_pose[2]   
+
     
- 
+    
     for particle_m in range(M):
-        dx = beacon_loc[0] - particle_poses[particle_m, 0]
-        dy = beacon_loc[1] - particle_poses[particle_m, 1]
+        dx_G = beacon_loc[0] - particle_poses[particle_m, 0]
+        dy_G = beacon_loc[1] - particle_poses[particle_m, 1]
         
-        range_camera_frame = sqrt(dx**2 + dy**2)
-        angle_bearing = angle_difference(particle_poses[particle_m, 2], arctan2(dy, dx))
+        particle_range_to_beacon = sqrt(dx_G**2 + dy_G**2)
+        particle_local_angle_to_beacon = angle_difference(arctan2(dy_G, dx_G), particle_poses[particle_m, 2])
+
+        range_estimate_variance = beacon_variance_measurement_gain * particle_range_to_beacon ** 2 
+        angle_estimate_variance = beacon_variance_measurement_gain # because of math we stated already
         
-        range_estimate_variance = range_variance_gain * range_camera_frame ** 2 # Since the variance 
-        angle_estimate_variance = range_to_angle_variance_gain * range_camera_frame ** 2 # Since the variance 
-        
-        range_diff = range_camera_frame - r
-        angle_diff = angle_difference(angle, angle_bearing)
-        distribution_range = gauss(range_diff, 0, range_estimate_variance)
-        distribution_angle = gauss(angle_diff, 0 , angle_estimate_variance)
-        particle_weights[particle_m] = distribution_angle* distribution_range
+        range_diff = particle_range_to_beacon - robot_range_to_beacon
+        angle_diff = angle_difference(robot_local_angle_to_beacon, particle_local_angle_to_beacon)
+
+        distribution_range = gauss(range_diff, 0, sqrt(range_estimate_variance))
+        distribution_angle = gauss(angle_diff, 0, sqrt(angle_estimate_variance))
+        particle_weights[particle_m] = distribution_angle * distribution_range
         
     return particle_weights
