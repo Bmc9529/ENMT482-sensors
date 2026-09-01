@@ -10,13 +10,14 @@ from numpy import cos, sin, tan, arccos, arcsin, arctan2, sqrt, exp
 from numpy.random import randn
 from utils import gauss, wraptopi, angle_difference
 
-alpha1 = 0.02     # rot noise from rotating   (tune)
-alpha2 = 0.005     # rot noise from translating (small; data unreliable, keep low)
-alpha3 = 0.15     # trans noise from translating (~ from data: 0.32)
-alpha4 = 0.005     # trans noise from rotating   (data said ~0, keep small)
+# All values are tuned arbitrarily vaues, started small and increased.
+alpha1_rotating_noise_rot = 0.02        # tune this value
+alpha2_rotating_noise_trans = 0.005     # small; data unreliable, keep low
+alpha3_translating_noise_trans = 0.15     
+alpha4_translating_noise_rot = 0.005    # keep small
 
-sigma_b = 0.05
-k_r = 0.05
+sigma_b = 0.05 # beacon measurement noise
+k_r = 0.05 # beacon measurement noise, proportional to range
 
 def sample(var):
     """Calculates a normal distribution for the modtion model, samples from a guass
@@ -130,7 +131,7 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
         
         range_map = sqrt((beacon_loc[0]-particle_poses[m, 0])**2+(beacon_loc[1] - particle_poses[m, 1])**2)
         angle_bearing = angle_difference(particle_poses[m, 2], arctan2(dy, dx))
-        sigma_r = k_r * range_map
+        sigma_r = k_r * range_map ** 2 # Since the variance 
 
         range_diff = range_map - r
         angle_diff = angle_difference(angle, angle_bearing)
