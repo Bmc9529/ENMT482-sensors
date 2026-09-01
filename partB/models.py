@@ -16,8 +16,8 @@ alpha2_rotating_noise_trans = 0.005     # small; data unreliable, keep low
 alpha3_translating_noise_trans = 0.15     
 alpha4_translating_noise_rot = 0.005    # keep small
 
-sigma_b = 0.05 # beacon measurement noise
-k_r = 0.05 # beacon measurement noise, proportional to range
+range_to_angle_variance_gain = 0.05 # beacon measurement noise
+range_variance_gain = 0.05 # beacon measurement noise, proportional to range
 
 def sample(var):
     """Calculates a normal distribution for the modtion model, samples from a guass
@@ -129,14 +129,16 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
         dx = beacon_loc[0] - particle_poses[m, 0]
         dy = beacon_loc[1] - particle_poses[m, 1]
         
-        range_map = sqrt((beacon_loc[0]-particle_poses[m, 0])**2+(beacon_loc[1] - particle_poses[m, 1])**2)
+        range_camera_frame = sqrt((beacon_loc[0]-particle_poses[m, 0])**2+(beacon_loc[1] - particle_poses[m, 1])**2)
         angle_bearing = angle_difference(particle_poses[m, 2], arctan2(dy, dx))
-        sigma_r = k_r * range_map ** 2 # Since the variance 
-
-        range_diff = range_map - r
+        
+        range_variance = range_variance_gain * range_camera_frame ** 2 # Since the variance 
+        angle_variance = range_to_angle_variance_gain * range_camera_frame ** 2 # Since the variance 
+        
+        range_diff = range_camera_frame - r
         angle_diff = angle_difference(angle, angle_bearing)
-        distribution_range = gauss(range_diff, 0, sigma_r)
-        distribution_angle = gauss(angle_diff, 0 , sigma_b)
+        distribution_range = gauss(range_diff, 0, range_variance)
+        distribution_angle = gauss(angle_diff, 0 , angle_variance)
         particle_weights[m] = distribution_angle* distribution_range
         
     return particle_weights
