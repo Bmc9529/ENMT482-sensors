@@ -45,15 +45,8 @@ uv = 0
 xr1, yr1 = 0, 0
 xr2, yr2 = 1000, 0
 
-
-
-
-
-
-
 def model(r, a, b):
     return (a + b * r) * (r >= 50.0)
-
 def gv_func(xv, uv):
     """
     Motion model
@@ -71,8 +64,6 @@ def gv_func(xv, uv):
     # TODO: Return predicted state vector using motion model
     xvp = A @ xv + uv # Assuming no control input, the predicted state is obtained by applying the motion model matrix A to the current state vector xv
     return xvp
-
-
 def hv_func(xv):
     """
     Sensor model in terms of state vector
@@ -94,8 +85,6 @@ def hv_func(xv):
     z1_pred = a + b * r1
     z2_pred = a + b * r2
     return array((z1_pred, z2_pred))
-
-
 def C_func(xv):
     """
     Sensor model Jacobian evaluated at state estimate
@@ -121,10 +110,6 @@ def C_func(xv):
     C[1, 0] = b * (x - xr2) / r2
     C[1, 1] = b * (y - yr2) / r2
     return C
-
-
-
-
 def predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist):
     for n in range(1, N):
         
@@ -170,7 +155,6 @@ def predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R,
         # TODO: Save history of state mean and covariance for plotting
         xv_hist[n] = ekf.xv
         P_hist[n] = ekf.P
-
 def hv_func_nakh(xv, a_n, b_n):
     r1 = sqrt((xv[0]-xr1)**2+(xv[1]-yr1)**2); r2 = sqrt((xv[0]-xr2)**2+(xv[1]-yr2)**2)
     return array((a_n + b_n*r1, a_n + b_n*r2))
@@ -183,7 +167,6 @@ def C_func_nakh(xv, b_n):
 def R_func_nakh(xv, s0, s1):
     r1 = sqrt((xv[0]-xr1)**2+(xv[1]-yr1)**2); r2 = sqrt((xv[0]-xr2)**2+(xv[1]-yr2)**2)
     return diag([(s0+s1*r1)**2, (s0+s1*r2)**2])
-
 def inverse_hv_func(zv):
     """
     Inverse sensor model in terms of measurement vector
@@ -348,10 +331,56 @@ def find_R_from_residuals(r, z):
     var = residuals.var(ddof=2)
     R = diag([var, var])
     return R
-    
 def load_file(filename):
     data = loadtxt(filename, skiprows=1, delimiter=',')
     return data.T  # Transpose to get columns as separate arrays
+def plot_ankh_calibration(r, z, params):
+    """Figure 1: Ankh calibration - fit and residuals."""
+    a, b = params
+    valid = r >= 50.0
+    zfit = model(r, *params)
+    resid = z[valid] - zfit[valid]
+
+    fig, (ax1, ax2) = plot.subplots(2, 1, figsize=(8, 7))
+    ax1.plot(r, z, '.', ms=2, alpha=0.3, label='Calibration data')
+    ax1.plot(r[valid], zfit[valid], 'r-', lw=1.5, label='Fit: z = %.3f r %+.2f' % (b, a))
+    ax1.axvline(50, color='gray', ls='--', lw=1, label='Dead zone (r < 50 m)')
+    ax1.set_ylabel('Measurement z'); ax1.set_title('Ankh sensor calibration'); ax1.legend()
+    ax1.set_xlabel('Range r (m)')
+
+    ax2.plot(r[valid], resid, '.', ms=2, alpha=0.3)
+    ax2.axhline(0, color='r', lw=1)
+    ax2.set_xlabel('Range r (m)'); ax2.set_ylabel('Residual')
+    ax2.set_title('Residuals (std = %.3f, constant with range)' % resid.std(ddof=2))
+    fig.tight_layout(); plot.show()
+
+
+def plot_nakh_calibration(r_nakh, z_nakh, params_nakh, s0, s1):
+    """Figure 2: Nakh calibration - robust fit, outliers, and sigma(r)."""
+    a_n, b_n = params_nakh
+    m = z_nakh != 0
+    rr, zz = r_nakh[m], z_nakh[m]
+    resid = zz - model(rr, *params_nakh)
+    clean = np.abs(resid) < 3 * np.median(np.abs(resid)) * 1.5
+
+    fig, (ax1, ax2) = plot.subplots(2, 1, figsize=(8, 7))
+    ax1.plot(rr[~clean], zz[~clean], '.', ms=3, color='tab:red', alpha=0.4, label='Outliers (~12%)')
+    ax1.plot(rr[clean], zz[clean], '.', ms=2, color='tab:blue', alpha=0.3, label='Inliers')
+    rline = np.linspace(50, rr.max(), 100)
+    ax1.plot(rline, model(rline, *params_nakh), 'k-', lw=1.5,
+             label='Robust fit: z = %.3f r %+.2f' % (b_n, a_n))
+    ax1.set_ylim(-20, 100)
+    ax1.set_ylabel('Measurement z'); ax1.set_title('Nakh sensor calibration'); ax1.legend()
+
+    # binned residual std vs range
+    rc, ec = rr[clean], resid[clean]
+    edges = np.linspace(rc.min(), rc.max(), 11); mids = (edges[:-1] + edges[1:]) / 2
+    stds = np.array([ec[(rc >= lo) & (rc < hi)].std() for lo, hi in zip(edges[:-1], edges[1:])])
+    ax2.plot(mids, stds, 'o', label='Binned residual std')
+    ax2.plot(mids, s0 + s1 * mids, 'r-', label='Fit: σ(r) = %.3f + %.5f r' % (s0, s1))
+    ax2.set_xlabel('Range r (m)'); ax2.set_ylabel('Noise std σ')
+    ax2.set_title('Range-dependent noise'); ax2.legend()
+    fig.tight_layout(); plot.show()
 if __name__ == "__main__":
     
     
@@ -386,6 +415,8 @@ if __name__ == "__main__":
     err_y_dr = dr_hist[:, 1] - y
     
     check_jacobian(xv0)
+    plot_ankh_calibration(r,z, params)
+
     plot_errors(t, err_x_ekf, err_y_ekf, P_hist)
     plot_errors_all(t, err_x_ekf, err_y_ekf, err_x_sen, err_y_sen, err_x_dr, err_y_dr, P_hist)
     plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibility = (z1 != 0).astype(int) + (z2 != 0).astype(int))   # 0, 1, or 2)
@@ -405,6 +436,8 @@ if __name__ == "__main__":
     stds = np.array([ec[(rc>=lo)&(rc<hi)].std() for lo,hi in zip(edges[:-1],edges[1:])])
     s1, s0 = np.polyfit(mids, stds, 1)          # sigma(r) = s0 + s1*r
     
+    plot_nakh_calibration(r_nakh, z_nakh, params_nakh, s0, s1)
+
     print('Nakh: a=%.3f b=%.4f  sigma(r)=%.4f+%.5f r' % (a_n, b_n, s0, s1))
     # run on test.csv (no ground truth -> bootstrap start by trilateration)
     tt, tz1, tz2 = load_file('partA/test.csv')
