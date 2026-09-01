@@ -79,7 +79,7 @@ ion()
 fig = figure(figsize=(10, 5))
 axes = fig.add_subplot(111)
 fig.canvas.mpl_connect('key_press_event', keypress_handler)
-fig.canvas.manager.full_screen_toggle()
+# fig.canvas.manager.full_screen_toggle()
 
 plot_beacons(axes, beacon_locs, label='Beacons')
 plot_path(axes, slam_poses, '-', label='SLAM')
@@ -100,7 +100,7 @@ axes.figure.canvas.flush_events()
 
 # TODO: Set this to avoid twirl at start
 # When your algorithm works well set to 0
-start_step = 50
+start_step = 0
 
 # TODO: Number of particles, you may need more or fewer!
 Nparticles = 2000

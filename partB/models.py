@@ -20,7 +20,7 @@ alpha4_translating_noise_rot = 0.005    # keep small
 # ASSUME THAT var(x) = var(y), and independent, then var(r) = var(x or y)
 # thus because we were told var(x) = k*r^2, then var(r) = k*r^2, and var(theta) = k
 # Aka gaussian Isotropic noise
-beacon_variance_measurement_gain = 0.05 
+beacon_variance_measurement_gain = 0.03  # smaller seemed better
 
 
 
@@ -129,16 +129,14 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
 
     ### Is this the robot?
     robot_range_to_beacon = sqrt((beacon_pose[0])**2 + beacon_pose[1]**2)
-    robot_local_angle_to_beacon = beacon_pose[2]   
-
-    
+    robot_local_angle_to_beacon = arctan2(beacon_pose[1], beacon_pose[0])  # in robot frame
     
     for particle_m in range(M):
         dx_G = beacon_loc[0] - particle_poses[particle_m, 0]
         dy_G = beacon_loc[1] - particle_poses[particle_m, 1]
         
         particle_range_to_beacon = sqrt(dx_G**2 + dy_G**2)
-        particle_local_angle_to_beacon = angle_difference(arctan2(dy_G, dx_G), particle_poses[particle_m, 2])
+        particle_local_angle_to_beacon = angle_difference(particle_poses[particle_m, 2], arctan2(dy_G, dx_G))
 
         range_estimate_variance = beacon_variance_measurement_gain * particle_range_to_beacon ** 2 
         angle_estimate_variance = beacon_variance_measurement_gain # because of math we stated already
