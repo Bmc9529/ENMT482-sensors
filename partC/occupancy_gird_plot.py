@@ -1,11 +1,12 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 
 CELL_SIZE = 0.05 # metres per cell
 
-LOG_ODDS_OCCUPIED = np.log(0.7 / 0.3)   # log-odds increment for an occupied hit
-LOG_ODDS_FREE = np.log(0.3 / 0.7)  # log-odds increment for a free cell along the ray
+LOG_ODDS_OCCUPIED = np.log(0.8 / 0.2)   # log-odds increment for an occupied hit
+LOG_ODDS_FREE = np.log(0.2 / 0.8)  # log-odds increment for a free cell along the ray
 L_MAX = 10.0
 
 
@@ -48,7 +49,7 @@ def bresenham_algorithm(initial_row, initial_col, final_row, final_col):
                 error += drow
             current_row += row_step
 
-    cells.append((final_row, initial_row))  # include final cell
+    cells.append((final_row, final_col))  # include final cell
     return cells
 
 
@@ -113,15 +114,34 @@ for i in range(len(lidar_scans)):
 
 occupancy_probability_grid  = 1 - 1 / (1 + np.exp(log_odds))
 
-plt.figure(figsize=(8, 8))
-plt.imshow(
+fig, ax = plt.subplots(figsize=(8, 8))
+image = ax.imshow(
     occupancy_probability_grid ,
     origin='lower',
     cmap='Greys',
     extent=[origin[0], origin[0] + n_cols * CELL_SIZE, origin[1], origin[1] + n_rows * CELL_SIZE],
 )
-plt.xlabel('x (m)')
-plt.ylabel('y (m)')
-plt.title('Occupancy grid from LIDAR scans')
-plt.colorbar(label='P(occupied)')
+ax.plot(xpos, ypos, 'r-', linewidth=1, label='robot path')
+ax.legend()
+ax.set_xlabel('x (m)')
+ax.set_ylabel('y (m)')
+ax.set_title('Occupancy grid from LIDAR scans')
+
+# Attach the colorbar to the image's actual plotted size rather than the
+# full (square) axes, so it doesn't dwarf the map now that the grid is a
+# wide, short rectangle.
+divider = make_axes_locatable(ax)
+cax = divider.append_axes('right', size='5%', pad=0.1)
+fig.colorbar(image, cax=cax, label='P(occupied)')
+
+# --- Point cloud map (raw LIDAR hits, no gridding) ---
+fig2, ax2 = plt.subplots(figsize=(8, 8))
+ax2.scatter(lidar_end_x[valid], lidar_end_y[valid], s=0.5, c='k', alpha=0.5, label='LIDAR points')
+ax2.plot(xpos, ypos, 'r-', linewidth=1, label='robot path')
+ax2.set_xlabel('x (m)')
+ax2.set_ylabel('y (m)')
+ax2.set_title('LIDAR point cloud map')
+ax2.set_aspect('equal')
+ax2.legend()
+
 plt.show()
