@@ -110,51 +110,63 @@ def C_func(xv):
     C[1, 0] = b * (x - xr2) / r2
     C[1, 1] = b * (y - yr2) / r2
     return C
-def predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist):
-    for n in range(1, N):
-        
-        ekf.predict(uv, A, gv_func, Q)
-        
-            
-        # TODO: Determine process noise covariance matrix Q
+def predict_and_update(ekf, uv, A, gv_func, Q, measurements,
+                       C_func, hv_func, R, N,
+                       xv_hist, P_hist, K_hist):
 
-        #IDK IF I NEED TO DO THIS EVERY STEP
+    for n in range(1, N):
+
+        ekf.predict(uv, A, gv_func, Q)
 
         zv = measurements[:, n]
-        # [true, true] if both measurements are valid, [true, false] if only the first is valid, [false, true] if only the second is valid, [false, false] if neither is valid
-        # when one becon drops out it catches it
-        ok = zv != 0 
+
+        # 0 means beacon unavailable
+        ok = zv != 0
+
         h = hv_func(ekf.xv)
-        # TODO: Handle measurement outliers
-        
         C = C_func(ekf.xv)
+
+        # R can be constant (Ankh) or state-dependent (Nakh)
         R_now = R(ekf.xv) if callable(R) else R
 
-        for becon in range(len(ok)):
-            if ok[becon]:
-                S = C[becon] @ ekf.P @ C[becon].T + R_now[becon, becon]
-                innov = zv[becon] - h[becon]
+        # Reject individual measurement outliers
+        for beacon in range(len(ok)):
+
+            if ok[beacon]:
+
+                S = (
+                    C[beacon] @ ekf.P @ C[beacon].T
+                    + R_now[beacon, beacon]
+                )
+
+                innov = zv[beacon] - h[beacon]
+
+                # Normalised squared innovation
                 d2 = innov**2 / S
-                #outlier -> mark this as a bad becon and don't update the filter with this measurement
+
+                # 3-sigma gate
                 if d2 >= 9:
-                    ok[becon] = False
+                    ok[beacon] = False
+
+        # Update using whichever beacons survived
         if np.any(ok):
+
             idx = np.where(ok)[0]
-            
+
             ekf.update(
-                zv[idx], 
-                C[idx], 
-                lambda xv, I=idx: hv_func(xv)[I], 
-                R_now[np.ix_(idx, idx)])
-            for col, j in enumerate(idx):     # ekf.K is 4 x len(idx)
+                zv[idx],
+                C[idx],
+                lambda xv, I=idx: hv_func(xv)[I],
+                R_now[np.ix_(idx, idx)]
+            )
+
+            for col, j in enumerate(idx):
                 K_hist[n, :, j] = ekf.K[:, col]
-        # TODO: Determine sensor noise covariance matrix R
-        #DONE AT THE START OF THE CODE 
-        #idk if i need to do this every step AS WELL
-        
-        # TODO: Save history of state mean and covariance for plotting
+
+        # Save history
         xv_hist[n] = ekf.xv
         P_hist[n] = ekf.P
+        
 def hv_func_nakh(xv, a_n, b_n):
     r1 = sqrt((xv[0]-xr1)**2+(xv[1]-yr1)**2); r2 = sqrt((xv[0]-xr2)**2+(xv[1]-yr2)**2)
     return array((a_n + b_n*r1, a_n + b_n*r2))
@@ -325,11 +337,15 @@ def check_jacobian(xv, eps=1e-5):
     print("Max diff:", np.max(np.abs(C_analytic - C_numeric)))
 def find_R_from_residuals(r, z):
     global params
+
     params, _ = curve_fit(model, r, z, p0=[-5, 0.2])
+
     mask = r >= 50.0
     residuals = z[mask] - model(r[mask], *params)
-    var = residuals.var(ddof=2)
+
+    var = residuals.var(ddof=1)
     R = diag([var, var])
+
     return R
 def load_file(filename):
     data = loadtxt(filename, skiprows=1, delimiter=',')
@@ -351,7 +367,7 @@ def plot_ankh_calibration(r, z, params):
     ax2.plot(r[valid], resid, '.', ms=2, alpha=0.3)
     ax2.axhline(0, color='r', lw=1)
     ax2.set_xlabel('Range r (m)'); ax2.set_ylabel('Residual')
-    ax2.set_title('Residuals (std = %.3f, constant with range)' % resid.std(ddof=2))
+    ax2.set_title('Residuals (std = %.3f, constant with range)' % resid.std(ddof=1))
     fig.tight_layout(); plot.show()
 
 
@@ -459,7 +475,6 @@ if __name__ == "__main__":
         Nt)
     print('Nakh final pos std: %.3f, %.3f m' % (np.sqrt(P_n[-1,0,0]), np.sqrt(P_n[-1,1,1])))
     # deliverable: trajectory + uncertainty (NO error plot — no truth)
-    sig = np.sqrt(P_n[:,0,0] + P_n[:,1,1])            # total position std (m)
     fig, (a1, a2) = plot.subplots(1, 2, figsize=(12,5))
     a1.plot(xv_n[:,0], xv_n[:,1], '.-', ms=3); a1.plot(xv_n[0,0], xv_n[0,1], 'go', label='start')
     
