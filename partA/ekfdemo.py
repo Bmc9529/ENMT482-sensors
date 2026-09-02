@@ -82,8 +82,8 @@ def hv_func(xv):
     r2 = sqrt((x - xr2)**2 + (y - yr2)**2)
 
     a, b = params
-    z1_pred = a + b * r1
-    z2_pred = a + b * r2
+    z1_pred = a + b * r1 * (r1 >= 50.0)
+    z2_pred = a + b * r2 * (r2 >= 50.0)
     return array((z1_pred, z2_pred))
 def C_func(xv):
     """
@@ -371,6 +371,7 @@ def plot_nakh_calibration(r_nakh, z_nakh, params_nakh, s0, s1):
              label='Robust fit: z = %.3f r %+.2f' % (b_n, a_n))
     ax1.set_ylim(-20, 100)
     ax1.set_ylabel('Measurement z'); ax1.set_title('Nakh sensor calibration'); ax1.legend()
+    ax1.set_xlabel('Range r (m)'); ax2.set_ylabel('Noise std σ')
 
     # binned residual std vs range
     rc, ec = rr[clean], resid[clean]
