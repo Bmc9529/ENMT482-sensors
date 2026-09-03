@@ -130,6 +130,9 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
     ### Is this the robot?
     robot_range_to_beacon = sqrt((beacon_pose[0])**2 + beacon_pose[1]**2)
     robot_local_angle_to_beacon = arctan2(beacon_pose[1], beacon_pose[0])  # in robot frame
+
+    range_estimate_variance = beacon_variance_measurement_gain * robot_range_to_beacon ** 2 
+    angle_estimate_variance = beacon_variance_measurement_gain # because of math we stated already
     
     for particle_m in range(M):
         dx_G = beacon_loc[0] - particle_poses[particle_m, 0]
@@ -137,9 +140,6 @@ def sensor_model(particle_poses, beacon_pose, beacon_loc):
         
         particle_range_to_beacon = sqrt(dx_G**2 + dy_G**2)
         particle_local_angle_to_beacon = angle_difference(particle_poses[particle_m, 2], arctan2(dy_G, dx_G))
-
-        range_estimate_variance = beacon_variance_measurement_gain * particle_range_to_beacon ** 2 
-        angle_estimate_variance = beacon_variance_measurement_gain # because of math we stated already
         
         range_diff = particle_range_to_beacon - robot_range_to_beacon
         angle_diff = angle_difference(robot_local_angle_to_beacon, particle_local_angle_to_beacon)
