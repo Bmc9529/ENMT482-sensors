@@ -84,15 +84,15 @@ def motion_model(particle_poses, speed_command, odom_pose, odom_pose_prev, dt):
 
     # apply noise in here becuase each particle needs to get a differnet noise deistribution
     
-    for m in range(M):
+    for particle_m in range(M):
         estimated_rot_1 = rot_1 - sample(alpha1_rotating_noise_rot*rot_1**2 + alpha2_rotating_noise_trans*range_robot**2)
         estimated_trans = range_robot - sample(alpha3_translating_noise_trans*range_robot**2 + alpha4_translating_noise_rot*(rot_1**2 + rot_2**2))
         estimated_rot_2 = rot_2 - sample(alpha1_rotating_noise_rot*rot_2**2 + alpha2_rotating_noise_trans*range_robot**2)
 
-        angle = particle_poses[m, 2]
-        particle_poses[m, 2] = wraptopi(angle + estimated_rot_1 + estimated_rot_2)   # wrap FINAL only
-        particle_poses[m, 0] += estimated_trans * cos(angle + estimated_rot_1)
-        particle_poses[m, 1] += estimated_trans * sin(angle + estimated_rot_1)     
+        angle = particle_poses[particle_m, 2]
+        particle_poses[particle_m, 2] = wraptopi(angle + estimated_rot_1 + estimated_rot_2)   # wrap FINAL only
+        particle_poses[particle_m, 0] += estimated_trans * cos(angle + estimated_rot_1)
+        particle_poses[particle_m, 1] += estimated_trans * sin(angle + estimated_rot_1)     
 
     return particle_poses
 

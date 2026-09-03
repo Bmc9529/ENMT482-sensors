@@ -103,7 +103,7 @@ axes.figure.canvas.flush_events()
 start_step = 0
 
 # TODO: Number of particles, you may need more or fewer!
-Nparticles = 2000
+Nparticles = 400
 
 # TODO: How many steps between display updates
 display_steps = 10
