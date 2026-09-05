@@ -148,6 +148,8 @@ for n in range(start_step + 1, Nposes):
         # TODO: write sensor model function in models.py
         weights *= sensor_model(poses, beacon_pose, beacon_loc)
 
+
+        ### I get a weird felling that this sum weights and degenerate check might do the same thing (interfere)
         if sum(weights) < 1e-50:
             print('Lost at %d - global re-scatter' % n)
             for m in range(Nparticles):
