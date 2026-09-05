@@ -1,3 +1,5 @@
+import matplotlib
+matplotlib.use('Agg')
 import numpy as np
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1 import make_axes_locatable
@@ -5,15 +7,17 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 CELL_SIZE = 0.05 # metres per cell
 
-LOG_ODDS_OCCUPIED = np.log(0.8 / 0.2)   # log-odds increment for an occupied hit
-LOG_ODDS_FREE = np.log(0.2 / 0.8)  # log-odds increment for a free cell along the ray
+LOG_ODDS_OCCUPIED = np.log(0.8 / 0.1)   # log-odds increment for an occupied hit
+LOG_ODDS_FREE = np.log(0.1 / 0.8)  # log-odds increment for a free cell along the ray
 L_MAX = 10.0
 
 
 def world_to_grid(world_x, world_y, grid_origin, cell_size):
-    """Convert world to a grid"""
-    col = int((world_x - grid_origin[0]) / cell_size)
-    row = int((world_y - grid_origin[1]) / cell_size)
+    """Convert world to a grid. Use floor (not int/truncation) so points
+    just below the origin correctly fall outside the grid instead of
+    aliasing into row/col 0."""
+    col = int(np.floor((world_x - grid_origin[0]) / cell_size))
+    row = int(np.floor((world_y - grid_origin[1]) / cell_size))
     return row, col
 
 
@@ -53,8 +57,8 @@ def bresenham_algorithm(initial_row, initial_col, final_row, final_col):
     return cells
 
 
-lidar_cal = np.loadtxt('partC/lidar_cal.csv', delimiter=',', skiprows=1)
-lidar_scans = np.loadtxt('partC/lidar_scans.csv', delimiter=',', skiprows=1)
+lidar_cal = np.loadtxt('partC\lidar_cal.csv', delimiter=',', skiprows=1)
+lidar_scans = np.loadtxt('partC\lidar_scans.csv', delimiter=',', skiprows=1)
 
 true_dist = lidar_cal[:, 0]
 measured_dist = lidar_cal[:, 1]
@@ -76,18 +80,36 @@ valid = (range_mm > 150.0) & (range_mm < 6000.0)
 # --- Build occupancy grid ---
 xpos, ypos, heading_angle, scan_angle = lidar_scans[:, 0], lidar_scans[:, 1], lidar_scans[:, 2], lidar_scans[:, 4]
 
-origin = (xpos.min()-1, ypos.min()) # bottom left corner plus a margin in x direction
-n_cols = 201
-n_rows = 51
-
-#initialise grid
-log_odds = np.zeros((n_rows, n_cols))
-
 world_angle = np.radians(heading_angle + scan_angle)
 
 # comupte lidar endpoint
 lidar_end_x = xpos + range_corrected * np.cos(world_angle)
 lidar_end_y = ypos + range_corrected * np.sin(world_angle)
+
+n_cols = 201
+n_rows = 51
+
+# Origin must cover BOTH the robot trajectory AND the LIDAR endpoints, not
+# just the robot path. The endpoints extend well beyond the robot's own
+# x/y range (e.g. down to x~0, y~-0.06), so using xpos.min()/ypos.min()
+# alone silently clips real wall hits out of the grid (~100 points here).
+x_extent_min = min(xpos.min(), lidar_end_x[valid].min())
+x_extent_max = max(xpos.max(), lidar_end_x[valid].max())
+y_extent_min = min(ypos.min(), lidar_end_y[valid].min())
+y_extent_max = max(ypos.max(), lidar_end_y[valid].max())
+
+assert x_extent_max - x_extent_min <= n_cols * CELL_SIZE, \
+    f"x extent {x_extent_max - x_extent_min:.3f} m exceeds grid width {n_cols*CELL_SIZE} m"
+assert y_extent_max - y_extent_min <= n_rows * CELL_SIZE, \
+    f"y extent {y_extent_max - y_extent_min:.3f} m exceeds grid height {n_rows*CELL_SIZE} m"
+
+# Small safety margin so points exactly at the extent don't land on/outside
+# the boundary due to floating point. y has very little slack (~2 cm total)
+# so keep this small.
+origin = (x_extent_min - 0.05, y_extent_min - 0.01)
+
+#initialise grid
+log_odds = np.zeros((n_rows, n_cols))
 
 for i in range(len(lidar_scans)):
     if not valid[i]:
@@ -112,7 +134,7 @@ for i in range(len(lidar_scans)):
     #mark final cell as occupied
     log_odds[final_row, final_col] = min(log_odds[final_row, final_col] + LOG_ODDS_OCCUPIED, L_MAX)
 
-occupancy_probability_grid  = 1 - 1 / (1 + np.exp(log_odds))
+occupancy_probability_grid  = 1 - 1 / (1 + np.exp(log_odds)) #convert back to probability
 
 fig, ax = plt.subplots(figsize=(8, 8))
 image = ax.imshow(
@@ -122,7 +144,7 @@ image = ax.imshow(
     extent=[origin[0], origin[0] + n_cols * CELL_SIZE, origin[1], origin[1] + n_rows * CELL_SIZE],
 )
 ax.plot(xpos, ypos, 'r-', linewidth=1, label='robot path')
-ax.legend()
+ax.legend(loc='upper center', bbox_to_anchor=(1.0, -0.12), ncol=1)
 ax.set_xlabel('x (m)')
 ax.set_ylabel('y (m)')
 ax.set_title('Occupancy grid from LIDAR scans')
@@ -143,5 +165,7 @@ ax2.set_ylabel('y (m)')
 ax2.set_title('LIDAR point cloud map')
 ax2.set_aspect('equal')
 ax2.legend()
+# plt.show()
 
-plt.show()
+fig.savefig('partC\occupancy_grid_fixed.png', dpi=150, bbox_inches='tight')
+fig2.savefig('partC\pointcloud_fixed.png', dpi=150, bbox_inches='tight')
