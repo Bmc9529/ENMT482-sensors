@@ -385,8 +385,9 @@ def plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibilit
     a = ax[1, 1]
     a.plot(x, y, '-', color='gray', alpha=0.4, label='True')
     a.plot(xv_hist[:, 0],  xv_hist[:, 1],  label='EKF')
-    a.plot(sensor_xy[:, 0], sensor_xy[:, 1], '.', ms=3, label='Sensor only')
+    a.plot(sensor_xy[:, 0], sensor_xy[:, 1], ms=3, label='Sensor only')
     a.plot(dr_hist[:, 0],  dr_hist[:, 1],  label='Dead reckoning')
+    a.set_xlabel('x (m)'); a.set_ylabel('y (m)')
     a.set_title('All estimations'); a.legend(fontsize=8)
 
     fig.tight_layout()
@@ -451,7 +452,8 @@ def find_R_from_residuals(r, z):
     R = diag([var, var])
 
     return R
-
+def rmse(e):
+        return np.sqrt(np.nanmean(np.asarray(e, float)**2))
 
 def load_file(filename):
     data = loadtxt(filename, skiprows=1, delimiter=',')
@@ -542,6 +544,11 @@ if __name__ == "__main__":
     err_y_dr = dr_hist[:, 1] - y
     
     check_jacobian(xv0)
+    print('RMSE (x, y) [m]')
+    print('  EKF          %.3f  %.3f' % (rmse(err_x_ekf), rmse(err_y_ekf)))
+    print('  Sensor-only  %.3f  %.3f' % (rmse(err_x_sen), rmse(err_y_sen)))
+    print('  Dead-reckon  %.3f  %.3f' % (rmse(err_x_dr),  rmse(err_y_dr)))
+    
     plot_ankh_calibration(r,z, params)
 
     plot_errors(t, err_x_ekf, err_y_ekf, P_hist)
