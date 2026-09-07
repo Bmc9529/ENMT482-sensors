@@ -16,8 +16,26 @@ from scipy.optimize import curve_fit
 
 from ekf import EKF
 
+
 t, x, y, z1, z2 = loadtxt('partA\\training.csv', skiprows=1, delimiter=',').T
+
+# Both beacons are fixed on the x-axis, which makes range-to-position recovery
+# possible when both measurements are available.
+xr1, yr1 = 0, 0
+xr2, yr2 = 1000, 0
+
+
+# TODO: [Check] Define initial mean of state vector xv0
+
+# TODO: [Check] Define initial covariance of state vector P0
+
+# TODO: [Check] Define motion model matrix A
+
+
+# This was at the bottom in michaels code
 N = len(t)
+
+# US
 dt = t[1] - t[0]  # Time step
 A = np.array([  [1,     0,         dt,        0],
                 [0,     1,         0,         dt],
@@ -41,13 +59,13 @@ F = np.array([
                 [0,                 dt],
             
             ])
+
+# Mich
 measurements = array((z1, z2))
+# there is no control input
 uv = 0
 
-# Both beacons are fixed on the x-axis, which makes range-to-position recovery
-# possible when both measurements are available.
-xr1, yr1 = 0, 0
-xr2, yr2 = 1000, 0
+
 
 
 def beacon_ranges(xv):
@@ -87,6 +105,9 @@ def gv_func(xv, uv):
     `xvp` predicted state vector
 
     """
+    # TODO: [CHECK] Return predicted state vector using motion model
+
+
     # The demo has no acceleration command, so ``uv`` is normally all zeros.
     return A @ xv + uv
 
@@ -104,13 +125,19 @@ def hv_func(xv):
     `zv` predicted measurement vector
 
     """
+    # TODO: [CHECK] Calculate z1 and z2 using sensor model and beacon positions
+
     # The sensor measures range from the estimated position to each beacon.
     r1, r2 = beacon_ranges(xv)
 
     a, b = params  # Set by find_R_from_residuals before the EKF is run.
+
     z1_pred = a + b * r1 * (r1 >= 50.0)
     z2_pred = a + b * r2 * (r2 >= 50.0)
+
     return array((z1_pred, z2_pred))
+
+
 def C_func(xv):
     """
     Sensor model Jacobian evaluated at state estimate
@@ -124,6 +151,9 @@ def C_func(xv):
     `C` Jacobian matrix evaluated at state estimate
 
     """
+    # TODO: [CHECK] Calculate Jacobian matrix to linearise sensor model and
+    # evaluate at xv to find C.
+
     # Differentiate the two range measurements with respect to position.
     x, y = xv[0], xv[1]
     r1, r2 = beacon_ranges(xv)
@@ -136,6 +166,8 @@ def C_func(xv):
     C[1, 0] = b * (x - xr2) / r2
     C[1, 1] = b * (y - yr2) / r2
     return C
+
+
 def predict_and_update(ekf, uv, A, gv_func, Q, measurements,
                        C_func, hv_func, R, N,
                        xv_hist, P_hist, K_hist):
@@ -143,15 +175,21 @@ def predict_and_update(ekf, uv, A, gv_func, Q, measurements,
     """Run the EKF while ignoring unavailable and statistically unlikely data."""
     for n in range(1, N):
 
+        # TODO: [CHECK]Determine process noise covariance matrix Q
         ekf.predict(uv, A, gv_func, Q)
 
         zv = measurements[:, n]
 
+        # DONE: Handle measurement outliers
         # A zero measurement means that beacon is occluded or out of range.
         ok = zv != 0
 
+        # TODO: [CHECK] Determine sensor noise covariance matrix R
+        
         h = hv_func(ekf.xv)
         C = C_func(ekf.xv)
+
+        # TODO: [CHECK] Save history of state mean and covariance for plotting
 
         # R can be constant (Ankh) or state-dependent (Nakh). Converting here
         # also gives the indexing below a concrete matrix representation.
@@ -195,7 +233,8 @@ def predict_and_update(ekf, uv, A, gv_func, Q, measurements,
         # Preserve estimates for the error and uncertainty plots.
         xv_hist[n] = ekf.xv
         P_hist[n] = ekf.P
-        
+
+
 def hv_func_nakh(xv, a_n, b_n):
     """Predict Nakh ranges using its fitted linear sensor response."""
     r1, r2 = beacon_ranges(xv)
@@ -221,6 +260,8 @@ def R_func_nakh(xv, s0, s1):
     sigma1 = s0 + s1 * r1
     sigma2 = s0 + s1 * r2
     return diag([sigma1**2, sigma2**2])
+
+
 def inverse_hv_func(zv):
     """
     Inverse sensor model in terms of measurement vector
@@ -245,6 +286,8 @@ def inverse_hv_func(zv):
     y = yr1 + np.sqrt(disc)                        # + = upper crossing (drone flies at y>0)
 
     return array((x, y, 0, 0))
+
+
 def dead_reckoning(xv0, dt, N):
     """
     Dead reckoning using constant velocity model.
@@ -262,6 +305,8 @@ def dead_reckoning(xv0, dt, N):
     for n in range(1, N):
         xv_hist[n] = gv_func(xv_hist[n-1], 0)  # No control input
     return xv_hist
+
+
 def plot_errors(t, err_x, err_y, P_hist):
     """
     Plot EKF position estimation errors with 3-sigma bounds.
@@ -288,6 +333,8 @@ def plot_errors(t, err_x, err_y, P_hist):
     ax2.set_xlabel('Time (s)')
     ax2.set_ylabel('Error in y (m)')
     ax2.legend()
+
+
 def plot_errors_all(t, ekf_ex, ekf_ey, sen_ex, sen_ey, dr_ex, dr_ey, P_hist):
     sigma_x = np.sqrt(P_hist[:, 0, 0])
     sigma_y = np.sqrt(P_hist[:, 1, 1])
@@ -312,6 +359,8 @@ def plot_errors_all(t, ekf_ex, ekf_ey, sen_ex, sen_ey, dr_ex, dr_ey, P_hist):
     ax[0, 0].legend(fontsize=8, loc='upper right')
     fig.suptitle('Position error vs time — EKF, sensor-only, dead-reckoning')
     fig.tight_layout()
+
+
 def plot_trajectory(axes, x, y, xt, yt, visibility, label=None):
     """One estimated trajectory over the true path, coloured by beacon visibility."""
     if len(visibility) != len(x):
@@ -322,6 +371,8 @@ def plot_trajectory(axes, x, y, xt, yt, visibility, label=None):
     axes.scatter(x, y, s=8, c=colours[vis], label=label)
     axes.set_xlabel('x (m)'); axes.set_ylabel('y (m)')
     axes.set_title(label); axes.legend(fontsize=8)
+
+
 def plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibility):
     fig, ax = plot.subplots(2, 2, figsize=(12, 7))
     fig.suptitle('Trajectories coloured by beacon visibility (red=0, orange=1, blue=2)')
@@ -338,13 +389,17 @@ def plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibilit
     a.plot(dr_hist[:, 0],  dr_hist[:, 1],  label='Dead reckoning')
     a.set_title('All estimations'); a.legend(fontsize=8)
 
-    fig.tight_layout(); 
+    fig.tight_layout()
+
+
 def plot_kalman_gain(t, K_hist):
     fig, axg = plot.subplots()
     axg.plot(t, K_hist[:, 0, 0], label='K[x, beacon1]')
     axg.plot(t, K_hist[:, 1, 1], label='K[y, beacon2]')
     axg.set_xlabel('Time (s)'); axg.set_ylabel('Kalman gain'); axg.legend()
-    axg.set_title('Kalman gains vs time'); 
+    axg.set_title('Kalman gains vs time')
+
+
 def run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N):
     ekf = EKF(xv0, P0)
     xv_hist = np.zeros((N, 4))
@@ -358,7 +413,10 @@ def run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N):
 
     predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist)
 
-    return xv_hist, P_hist, K_hist      
+    return xv_hist, P_hist, K_hist    
+
+
+
 def find_process_noise_covariance(x, y, dt):
     """Estimate process noise from the measured second differences."""
     ax = np.diff(x, n=2) / dt**2          # x-acceleration
@@ -366,6 +424,8 @@ def find_process_noise_covariance(x, y, dt):
     Cov_A = np.diag([ax.var(ddof=1), ay.var(ddof=1)])   # 2x2, one variance per axis
     Q = F @ Cov_A @ F.T         
     return Q
+
+
 def check_jacobian(xv, eps=1e-5):
     C_analytic = C_func(xv)
     C_numeric = np.zeros((2, 4))
@@ -376,6 +436,8 @@ def check_jacobian(xv, eps=1e-5):
     print("Analytic:\n", C_analytic)
     print("Numeric:\n", C_numeric)
     print("Max diff:", np.max(np.abs(C_analytic - C_numeric)))
+
+
 def find_R_from_residuals(r, z):
     """Fit Ankh calibration and use residual variance as measurement noise."""
     global params
@@ -389,9 +451,13 @@ def find_R_from_residuals(r, z):
     R = diag([var, var])
 
     return R
+
+
 def load_file(filename):
     data = loadtxt(filename, skiprows=1, delimiter=',')
     return data.T  # Transpose to get columns as separate arrays
+
+
 def plot_ankh_calibration(r, z, params):
     """Figure 1: Ankh calibration - fit and residuals."""
     a, b = params
@@ -450,7 +516,6 @@ if __name__ == "__main__":
     r_nakh, z_nakh = load_file('partA/nakh.csv')
 
     R = find_R_from_residuals(r, z)
-   
 
     # The process model noise is estimated from the measured training trajectory.
     Q = find_process_noise_covariance(x, y, dt)
