@@ -62,9 +62,6 @@ F = np.array([
 
 # Mich
 measurements = array((z1, z2))
-# there is no control input
-uv = 0
-
 
 
 
@@ -132,41 +129,27 @@ def hv_func(xv):
 
     a, b = params  # Set by find_R_from_residuals before the EKF is run.
 
-    z1_pred = a + b * r1 * (r1 >= 50.0)
-    z2_pred = a + b * r2 * (r2 >= 50.0)
+    z1_pred = a + b * r1 
+    z2_pred = a + b * r2 
 
     return array((z1_pred, z2_pred))
 
 
 def C_func(xv):
-    """
-    Sensor model Jacobian evaluated at state estimate
-
-    Parameters
-    ----------
-    `xv` state vector estimate to linearise about
-
-    Returns
-    -------
-    `C` Jacobian matrix evaluated at state estimate
-
-    """
-    # TODO: [CHECK] Calculate Jacobian matrix to linearise sensor model and
-    # evaluate at xv to find C.
-
-    # Differentiate the two range measurements with respect to position.
     x, y = xv[0], xv[1]
     r1, r2 = beacon_ranges(xv)
-
     a, b = params
 
     C = zeros((2, 4))
-    C[0, 0] = b * (x - xr1) / r1
-    C[0, 1] = b * (y - yr1) / r1
-    C[1, 0] = b * (x - xr2) / r2
-    C[1, 1] = b * (y - yr2) / r2
-    return C
+    
+    C[0, 0] = b * (xv[0] - xr1) / r1
+    C[0, 1] = b * (xv[1] - yr1) / r1
 
+    C[1, 0] = b * (xv[0] - xr2) / r2
+    C[1, 1] = b * (xv[1] - yr2) / r2
+    
+
+    return C
 
 def predict_and_update(ekf, uv, A, gv_func, Q, measurements,
                        C_func, hv_func, R, N,
@@ -303,7 +286,7 @@ def dead_reckoning(xv0, dt, N):
     xv_hist = np.zeros((N, 4))
     xv_hist[0] = xv0
     for n in range(1, N):
-        xv_hist[n] = gv_func(xv_hist[n-1], 0)  # No control input
+        xv_hist[n] = gv_func(xv_hist[n-1], np.zeros(4))  # No control input
     return xv_hist
 
 
@@ -369,8 +352,10 @@ def plot_trajectory(axes, x, y, xt, yt, visibility, label=None):
     colours = np.array(['red', 'orange', 'blue'])                     # 0, 1, 2 visible
     vis = np.clip(visibility, 0, 2).astype(int)
     axes.scatter(x, y, s=8, c=colours[vis], label=label)
-    axes.set_xlabel('x (m)'); axes.set_ylabel('y (m)')
-    axes.set_title(label); axes.legend(fontsize=8)
+    axes.set_xlabel('x (m)')
+    axes.set_ylabel('y (m)')
+    axes.set_title(label)
+    axes.legend(fontsize=8)
 
 
 def plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibility):
@@ -387,18 +372,27 @@ def plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibilit
     a.plot(xv_hist[:, 0],  xv_hist[:, 1],  label='EKF')
     a.plot(sensor_xy[:, 0], sensor_xy[:, 1], ms=3, label='Sensor only')
     a.plot(dr_hist[:, 0],  dr_hist[:, 1],  label='Dead reckoning')
-    a.set_xlabel('x (m)'); a.set_ylabel('y (m)')
-    a.set_title('All estimations'); a.legend(fontsize=8)
+    a.set_xlabel('x (m)')
+    a.set_ylabel('y (m)')
+    a.set_title('All estimations')
+    a.legend(fontsize=8)
 
     fig.tight_layout()
 
 
 def plot_kalman_gain(t, K_hist):
-    fig, axg = plot.subplots()
-    axg.plot(t, K_hist[:, 0, 0], label='K[x, beacon1]')
-    axg.plot(t, K_hist[:, 1, 1], label='K[y, beacon2]')
-    axg.set_xlabel('Time (s)'); axg.set_ylabel('Kalman gain'); axg.legend()
-    axg.set_title('Kalman gains vs time')
+    fig, axg = plot.subplots(2)
+    a1 = axg[0]
+    a2 = axg[1]
+    a1.plot(t, K_hist[:, 0, 0], label='K[x, beacon1]')
+    a1.plot(t, K_hist[:, 1, 0], label='K[y, beacon1]')
+    a2.plot(t, K_hist[:, 0, 1], label='K[x, beacon2]')
+    a2.plot(t, K_hist[:, 1, 1], label='K[y, beacon2]')
+
+    a2.set_xlabel('Time (s)')
+    a1.set_ylabel('Kalman gain')
+    a1.set_title('Kalman gains vs time')
+    a1.legend()
 
 
 def run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N):
@@ -410,22 +404,24 @@ def run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N):
     xv_hist[0] = xv0
     P_hist[0] = P0
 
-    uv = np.zeros(4)  # No control input
 
-    predict_and_update(ekf, uv, A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist)
+    predict_and_update(ekf, np.zeros(4), A, gv_func, Q, measurements, C_func, hv_func, R, N, xv_hist, P_hist, K_hist)
 
     return xv_hist, P_hist, K_hist    
 
 
 
 def find_process_noise_covariance(x, y, dt):
-    """Estimate process noise from the measured second differences."""
-    ax = np.diff(x, n=2) / dt**2          # x-acceleration
-    ay = np.diff(y, n=2) / dt**2          # y-acceleration
-    Cov_A = np.diag([ax.var(ddof=1), ay.var(ddof=1)])   # 2x2, one variance per axis
-    Q = F @ Cov_A @ F.T         
-    return Q
+    vx = np.diff(x) / dt
+    vy = np.diff(y) / dt
 
+    v = np.sqrt(vx**2 + vy**2)
+    acc = np.diff(v) / dt
+
+    var_a = np.var(acc)
+
+    Q = F @ F.T * var_a
+    return Q
 
 def check_jacobian(xv, eps=1e-5):
     C_analytic = C_func(xv)
@@ -438,20 +434,37 @@ def check_jacobian(xv, eps=1e-5):
     print("Numeric:\n", C_numeric)
     print("Max diff:", np.max(np.abs(C_analytic - C_numeric)))
 
-
 def find_R_from_residuals(r, z):
-    """Fit Ankh calibration and use residual variance as measurement noise."""
     global params
 
-    params, _ = curve_fit(model, r, z, p0=[-5, 0.2])
+    valid = r >= 50.0
 
-    mask = r >= 50.0
-    residuals = z[mask] - model(r[mask], *params)
+    for _ in range(5):
+        params, _ = curve_fit(
+            lambda r, a, b: a + b * r,
+            r[valid],
+            z[valid],
+            p0=[-5, 0.2]
+        )
 
-    var = residuals.var(ddof=1)
-    R = diag([var, var])
+        residuals = z[valid] - (params[0] + params[1] * r[valid])
+
+        std = np.std(residuals, ddof=1)
+
+        # Remove obvious outliers
+        keep = np.abs(residuals) < 5 * std
+
+        indices = np.where(valid)[0]
+        valid[indices[~keep]] = False
+
+    residuals = z[valid] - (params[0] + params[1] * r[valid])
+
+    var = np.var(residuals, ddof=1)
+
+    R = np.diag([var, var])
 
     return R
+
 def rmse(e):
         return np.sqrt(np.nanmean(np.asarray(e, float)**2))
 
@@ -471,20 +484,24 @@ def plot_ankh_calibration(r, z, params):
     ax1.plot(r, z, '.', ms=2, alpha=0.3, label='Calibration data')
     ax1.plot(r[valid], zfit[valid], 'r-', lw=1.5, label='Fit: z = %.3f r %+.2f' % (b, a))
     ax1.axvline(50, color='gray', ls='--', lw=1, label='Dead zone (r < 50 m)')
-    ax1.set_ylabel('Measurement z'); ax1.set_title('Ankh sensor calibration'); ax1.legend()
+    ax1.set_ylabel('Measurement z')
+    ax1.set_title('Ankh sensor calibration')
+    ax1.legend()
     ax1.set_xlabel('Range r (m)')
 
     ax2.plot(r[valid], resid, '.', ms=2, alpha=0.3)
     ax2.axhline(0, color='r', lw=1)
-    ax2.set_xlabel('Range r (m)'); ax2.set_ylabel('Residual')
+    ax2.set_xlabel('Range r (m)')
+    ax2.set_ylabel('Residual')
     ax2.set_title('Residuals (std = %.3f, constant with range)' % resid.std(ddof=1))
-    fig.tight_layout(); 
+    fig.tight_layout()
+    
 
 
 def plot_nakh_calibration(r_nakh, z_nakh, params_nakh, bin_mids, bin_vars, var_lin_params, var_quad_params):
     """Figure 2 (report): Nakh robust fit + range-dependent variance model."""
     a_n, b_n = params_nakh
-    valid = z_nakh != 0
+    valid = (z_nakh != 0) & (r_nakh >= 50.0)
     r_valid, z_valid = r_nakh[valid], z_nakh[valid]
     residuals = z_valid - model(r_valid, *params_nakh)
     inliers = np.abs(residuals) < 3 * np.median(np.abs(residuals)) * 1.5
@@ -492,22 +509,35 @@ def plot_nakh_calibration(r_nakh, z_nakh, params_nakh, bin_mids, bin_vars, var_l
     fig, (ax1, ax2) = plot.subplots(2, 1, figsize=(8, 7))
     # Outliers form a faint grey background; the inliers (the real linear
     # response) are drawn on top so the trend is the thing that stands out.
-    ax1.plot(r_valid[~inliers], z_valid[~inliers], '.', ms=2, color='0.8', alpha=0.25, label='Outliers (~12%)', zorder=1)
-    ax1.plot(r_valid[inliers], z_valid[inliers], '.', ms=3, color='tab:blue', alpha=0.5, label='Inliers ~88% (used for fit)', zorder=2)
+    outlier_fraction = 100 * np.mean(~inliers)
+    ax1.plot(r_valid[~inliers], z_valid[~inliers], '.', ms=2, color='0.8', alpha=0.25, label=f'Outliers ({outlier_fraction:.1f}%)', zorder=1)
+    ax1.plot(r_valid[inliers], z_valid[inliers], '.', ms=3, color='tab:blue', alpha=0.5, label='Inliers', zorder=2)
     rline = np.linspace(50, r_valid.max(), 100)
     ax1.plot(rline, model(rline, *params_nakh), 'k-', lw=2, zorder=3, label='Robust fit: z = %.3f r %+.2f' % (b_n, a_n))
     ax1.axvline(50, color='gray', ls='--', lw=1, label='Dead zone (r < 50 m)')
     ax1.set_ylim(-20, 100)
-    ax1.set_ylabel('Measurement z'); ax1.set_title('Nakh sensor calibration'); ax1.legend(loc='upper left')
+    ax1.set_ylabel('Measurement z')
+    ax1.set_title('Nakh sensor calibration')
+    ax1.legend(loc='upper left')
     ax1.set_xlabel('Range r (m)')
 
-    # Binned variance vs range with the linear and quadratic fits.
+    # Use a dense range for the fitted curves.  The quadratic correction is
+    # small, so plotting only at the bin centres makes it disappear beneath
+    # the nearly identical linear fit.
+    variance_range = np.linspace(bin_mids.min(), bin_mids.max(), 500)
     ax2.plot(bin_mids, bin_vars, 'o', ms=4, label='Binned variance')
-    ax2.plot(bin_mids, linear_plain(bin_mids, *var_lin_params), 'r-', label='Linear: %.3g %+.3g r' % (var_lin_params[0], var_lin_params[1]))
-    ax2.plot(bin_mids, quadratic_model(bin_mids, *var_quad_params), 'g-', label='Quadratic: %.3g %+.3g r %+.3g r$^2$' % (var_quad_params[0], var_quad_params[1], var_quad_params[2]))
-    ax2.set_xlabel('Range r (m)'); ax2.set_ylabel('Measurement variance')
-    ax2.set_title('Range-dependent measurement variance'); ax2.legend()
-    fig.tight_layout();
+    ax2.plot(variance_range, linear_plain(variance_range, *var_lin_params),
+             color='tab:red', lw=1.5,
+             label='Linear: %.3g %+.3g r' % (var_lin_params[0], var_lin_params[1]))
+    ax2.plot(variance_range, quadratic_model(variance_range, *var_quad_params),
+             color='tab:green', lw=2, ls='--', zorder=3,
+             label='Quadratic: %.3g %+.3g r %+.3g r$^2$' %
+                   (var_quad_params[0], var_quad_params[1], var_quad_params[2]))
+    ax2.set_xlabel('Range r (m)')
+    ax2.set_ylabel('Measurement variance')
+    ax2.set_title('Range-dependent measurement variance')
+    ax2.legend()
+    fig.tight_layout()
 
 
 
@@ -533,7 +563,7 @@ if __name__ == "__main__":
     
     sensor_xy = np.full((N, 2), np.nan)
     for n in range(N):
-        if z1[n] == 0 or z2[n] == 0:      # occluded -> no fix, leave NaN
+        if z1[n] == 0 or z2[n] == 0:      
             continue
         sensor_xy[n] = inverse_hv_func(measurements[:, n])[:2]
     err_x_sen = sensor_xy[:, 0] - x
@@ -555,6 +585,7 @@ if __name__ == "__main__":
     plot_errors_all(t, err_x_ekf, err_y_ekf, err_x_sen, err_y_sen, err_x_dr, err_y_dr, P_hist)
     plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibility = (z1 != 0).astype(int) + (z2 != 0).astype(int))   # 0, 1, or 2)
     plot_kalman_gain(t, K_hist)
+    
     
     
     # ================= NAKH =================
@@ -634,5 +665,5 @@ if __name__ == "__main__":
     a2.set_ylabel('Position std (m)')
     a2.set_title('Uncertainty vs time')
     a2.legend()
-    fig.tight_layout(); 
+    fig.tight_layout()
     plot.show()
