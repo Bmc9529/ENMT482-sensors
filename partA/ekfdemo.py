@@ -37,28 +37,38 @@ N = len(t)
 
 # US
 dt = t[1] - t[0]  # Time step
+
+#state transition matrix for constant velocity model
 A = np.array([  [1,     0,         dt,        0],
                 [0,     1,         0,         dt],
                 [0,     0,         1,         0],
                 [0,     0,         0,         1]])
 
+# Initial coveriance guesses, assuming correlation = 0
 P0 = diag([1, 1, 0.1, 0.1])
+
 xv0  = np.array([
     x[0], 
     y[0], 
     (x[1]-x[0])/(dt), 
     (y[1] - y[0])/(dt)]
     )  # Example initial state [x_position, y_position, x_velocity, y_velocity]
-# The course notes list this F process-noise vector with its position and
-# velocity rows swapped ([velocity, position] instead of [position, velocity]).
-# The order below is the corrected [position, position, velocity, velocity].
+
+
+# process noise coveriance transormation matrix F (for Q = F Cov_A F^T)
+#  | var(x)        sigma(xy)   sigma(x*u_x)    sigma(x*u_y)
+#  | sigma(xy)     var(y)      sigma(y*u_x)    sigma(y*u_y)
+#  | sigma(x*u_x)     sigma(xy)   var(u_x)        sigma(x*u_y)
+#  | sigma(xy)     sigma(xy)   sigma(u_x)        sigma(x*u_y)
 F = np.array([  
                 [1/2*dt**2,         0],
                 [0,         1/2*dt**2],
                 [dt,                0],
                 [0,                 dt],
-            
             ])
+# The course notes list this F process-noise vector with its position and
+# velocity rows swapped ([velocity, position] instead of [position, velocity]).
+# The order below is the corrected [position, position, velocity, velocity].
 
 # Mich
 measurements = array((z1, z2))
@@ -78,7 +88,7 @@ def beacon_ranges(xv):
 
 def model(r, a, b):
     """Return the calibrated sensor response, including its 50 m dead zone."""
-    return (a + b * r) * (r >= 50.0)
+    return linear_plain(r, a, b) * (r >= 50.0)
 
 
 def linear_plain(r, a, b):
@@ -132,8 +142,8 @@ def hv_func(xv):
 
     a, b = params  # Set by find_R_from_residuals before the EKF is run.
 
-    z1_pred = a + b * r1 * (r1 >= 50.0)
-    z2_pred = a + b * r2 * (r2 >= 50.0)
+    z1_pred = model(r1, a, b)
+    z2_pred = model(r2, a, b)
 
     return array((z1_pred, z2_pred))
 
@@ -240,7 +250,6 @@ def hv_func_nakh(xv, a_n, b_n):
     r1, r2 = beacon_ranges(xv)
     return array((a_n + b_n * r1, a_n + b_n * r2))
 
-
 def C_func_nakh(xv, b_n):
     """Return the Nakh measurement Jacobian at the current state."""
     x, y = xv[0], xv[1]
@@ -252,7 +261,6 @@ def C_func_nakh(xv, b_n):
     C[1, 0] = b_n * (x - xr2) / r2
     C[1, 1] = b_n * (y - yr2) / r2
     return C
-
 
 def R_func_nakh(xv, s0, s1):
     """Return the Nakh measurement noise covariance; std grows linearly with range."""
