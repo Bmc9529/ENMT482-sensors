@@ -254,7 +254,7 @@ def inverse_hv_func(zv):
     x = (r1**2 - r2**2 + xr2**2 - xr1**2) / (2 * (xr2 - xr1))
 
     disc = r1**2 - (x - xr1)**2
-    if disc < 0:                                  # circles don't reach: no fix
+    if disc < 0:                                  
         return array((np.nan, np.nan, 0, 0))
     y = yr1 + np.sqrt(disc)                        # + = upper crossing (drone flies at y>0)
 
