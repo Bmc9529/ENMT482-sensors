@@ -78,16 +78,6 @@ def model(r, a, b):
     return (a + b * r) * (r >= 50.0)
 
 
-def linear_plain(r, a, b):
-    """Plain line a + b*r (used to fit variance vs range)."""
-    return a + b * r
-
-
-def quadratic_model(r, a, b, c):
-    """Quadratic a + b*r + c*r**2 (used to fit variance vs range)."""
-    return a + b * r + c * r ** 2
-
-
 def gv_func(xv, uv):
     """
     Motion model
@@ -366,12 +356,23 @@ def plot_trajectory_all_estimations(x, y, xv_hist, sensor_xy, dr_hist, visibilit
     plot_trajectory(ax[0, 1], sensor_xy[:, 0], sensor_xy[:, 1], x, y, visibility, 'Sensor only')
     plot_trajectory(ax[1, 0], dr_hist[:, 0],  dr_hist[:, 1],  x, y, visibility, 'Dead reckoning')
 
+    endpoint = dict(marker='o', markerfacecolor='none', markeredgecolor='black',
+                    markersize=8, markeredgewidth=1.5, linestyle='None',
+                    label='Endpoint EKF and Sensor only')
+    endpoint_dr = dict(marker='o', markerfacecolor='none', markeredgecolor='red',
+                    markersize=8, markeredgewidth=1.5, linestyle='None',
+                    label='Endpoint dead reckoning')
+    ax[0, 1].plot(sensor_xy[-1, 0], sensor_xy[-1, 1], **endpoint)
+    ax[1, 0].plot(dr_hist[-1, 0], dr_hist[-1, 1], **endpoint)
+
     # bottom-right: all three overlaid, no colour coding
     a = ax[1, 1]
     a.plot(x, y, '-', color='gray', alpha=0.4, label='True')
     a.plot(xv_hist[:, 0],  xv_hist[:, 1],  label='EKF')
     a.plot(sensor_xy[:, 0], sensor_xy[:, 1], ms=3, label='Sensor only')
     a.plot(dr_hist[:, 0],  dr_hist[:, 1],  label='Dead reckoning')
+    a.plot(sensor_xy[-1, 0], sensor_xy[-1, 1], **endpoint)
+    a.plot(dr_hist[-1, 0], dr_hist[-1, 1], **endpoint_dr)
     a.set_xlabel('x (m)')
     a.set_ylabel('y (m)')
     a.set_title('All estimations')
@@ -390,9 +391,10 @@ def plot_kalman_gain(t, K_hist):
     a2.plot(t, K_hist[:, 1, 1], label='K[y, beacon2]')
 
     a2.set_xlabel('Time (s)')
-    a1.set_ylabel('Kalman gain')
+    fig.supylabel('Kalman gain')
     a1.set_title('Kalman gains vs time')
     a1.legend()
+    a2.legend()
 
 
 def run_ekf(xv0, P0, A, gv_func, Q, measurements, C_func, hv_func, R, N):
@@ -498,8 +500,8 @@ def plot_ankh_calibration(r, z, params):
     
 
 
-def plot_nakh_calibration(r_nakh, z_nakh, params_nakh, bin_mids, bin_vars, var_lin_params, var_quad_params):
-    """Figure 2 (report): Nakh robust fit + range-dependent variance model."""
+def plot_nakh_calibration(r_nakh, z_nakh, params_nakh, bin_mids, bin_stds, s0, s1, sigma_quad):
+    """Figure 2 (report): Nakh robust fit + range-dependent noise std model."""
     a_n, b_n = params_nakh
     valid = (z_nakh != 0) & (r_nakh >= 50.0)
     r_valid, z_valid = r_nakh[valid], z_nakh[valid]
@@ -521,21 +523,17 @@ def plot_nakh_calibration(r_nakh, z_nakh, params_nakh, bin_mids, bin_vars, var_l
     ax1.legend(loc='upper left')
     ax1.set_xlabel('Range r (m)')
 
-    # Use a dense range for the fitted curves.  The quadratic correction is
-    # small, so plotting only at the bin centres makes it disappear beneath
-    # the nearly identical linear fit.
-    variance_range = np.linspace(bin_mids.min(), bin_mids.max(), 500)
-    ax2.plot(bin_mids, bin_vars, 'o', ms=4, label='Binned variance')
-    ax2.plot(variance_range, linear_plain(variance_range, *var_lin_params),
-             color='tab:red', lw=1.5,
-             label='Linear: %.3g %+.3g r' % (var_lin_params[0], var_lin_params[1]))
-    ax2.plot(variance_range, quadratic_model(variance_range, *var_quad_params),
-             color='tab:green', lw=2, ls='--', zorder=3,
-             label='Quadratic: %.3g %+.3g r %+.3g r$^2$' %
-                   (var_quad_params[0], var_quad_params[1], var_quad_params[2]))
+    # Lower panel: binned noise standard deviation vs range with the single
+    # linear sigma(r) = s0 + s1*r fit that R_func_nakh uses.
+    sigma_range = np.linspace(bin_mids.min(), bin_mids.max(), 500)
+    ax2.plot(bin_mids, bin_stds, 'o', ms=4, label='Binned noise std')
+    ax2.plot(sigma_range, s0 + s1 * sigma_range, color='tab:red', lw=1.5,
+             label=r'Linear: $\sigma(r) = %.3f + %.5f\,r$' % (s0, s1))
+    ax2.plot(sigma_range, np.polyval(sigma_quad, sigma_range),
+             color='tab:green', lw=1.5, ls='--', label='Quadratic (comparison)')
     ax2.set_xlabel('Range r (m)')
-    ax2.set_ylabel('Measurement variance')
-    ax2.set_title('Range-dependent measurement variance')
+    ax2.set_ylabel('Noise std σ (m)')
+    ax2.set_title('Range-dependent noise standard deviation')
     ax2.legend()
     fig.tight_layout()
 
@@ -615,18 +613,17 @@ if __name__ == "__main__":
     bin_mids = np.array(bin_mids)
     bin_vars = np.array(bin_vars)
 
-    # Fit variance(r) with both a linear and a quadratic model (report).
-    var_lin_params, _ = curve_fit(linear_plain, bin_mids, bin_vars)
-    var_quad_params, _ = curve_fit(quadratic_model, bin_mids, bin_vars)
-    print('Nakh variance linear params    =', var_lin_params)
-    print('Nakh variance quadratic params =', var_quad_params)
-
-    # sigma(r) = s0 + s1*r for the EKF's state-dependent R (R_func_nakh).
-    s1, s0 = np.polyfit(bin_mids, np.sqrt(bin_vars), 1)
+    # Model the noise standard deviation as linear in range:
+    # sigma(r) = s0 + s1*r. This single fit is what R_func_nakh uses.
+    bin_stds = np.sqrt(bin_vars)
+    s1, s0 = np.polyfit(bin_mids, bin_stds, 1)
     print('Nakh sigma(r) = %.4f + %.5f r' % (s0, s1))
 
-    plot_nakh_calibration(r_nakh, z_nakh, params_nakh, bin_mids, bin_vars,
-                          var_lin_params, var_quad_params)
+    # Quadratic fit of sigma(r), plotted for comparison only (not used by R).
+    sigma_quad = np.polyfit(bin_mids, bin_stds, 2)
+    print('Nakh sigma(r) quadratic coeffs =', sigma_quad)
+
+    plot_nakh_calibration(r_nakh, z_nakh, params_nakh, bin_mids, bin_stds, s0, s1, sigma_quad)
     
 
     print('Nakh: a=%.3f b=%.4f  sigma(r)=%.4f+%.5f r' % (a_n, b_n, s0, s1))
@@ -648,6 +645,7 @@ if __name__ == "__main__":
         lambda xv: hv_func_nakh(xv, a_n, b_n),
         lambda xv: R_func_nakh(xv, s0, s1),
         Nt)
+    
     print('Nakh final pos std: %.3f, %.3f m' % (np.sqrt(P_n[-1,0,0]), np.sqrt(P_n[-1,1,1])))
     fig, (a1, a2) = plot.subplots(1, 2, figsize=(12,5))
     
