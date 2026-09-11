@@ -21,12 +21,12 @@ from matplotlib.pyplot import figure, ion, ioff, show
 from models import motion_model, sensor_model
 from utils import is_degenerate, resample
 from plot import (plot_particles, plot_beacons, plot_path, keypress_handler,
-                  plot_path_with_visibility, wait_until_key_pressed, get_key,
-                  clean_poses)
+                  plot_path_with_visibility, plot_error_with_visibility,
+                  wait_until_key_pressed, get_key, clean_poses)
 from transform import find_transform, transform_pose
-from numpy import genfromtxt, isnan, zeros, ones
+from numpy import genfromtxt, isnan, zeros, ones, sqrt, nanmean
 from numpy.random import uniform, seed
-from numpy import pi   
+from numpy import pi
 
 seed(1)
 
@@ -103,7 +103,7 @@ axes.figure.canvas.flush_events()
 start_step = 0
 
 # TODO: Number of particles, you may need more or fewer!
-Nparticles = 1000
+Nparticles = 700
 
 # TODO: How many steps between display updates
 display_steps = 10
@@ -195,13 +195,37 @@ for n in range(start_step + 1, Nposes):
         wait_until_key_pressed()
 
 
+# Position error of the particle filter estimate against the SLAM ground truth
+valid = slice(start_step + 1, Nposes)
+time_s = (t - t[0]) / 1e9
+
+dx = est_poses[valid, 0] - slam_poses[valid, 0]
+dy = est_poses[valid, 1] - slam_poses[valid, 1]
+pos_error = sqrt(dx**2 + dy**2)
+
+avg_pos_error = nanmean(pos_error)
+print('Average position error: %.3f m' % avg_pos_error)
+
+fig2 = figure(figsize=(10, 4))
+axes2 = fig2.add_subplot(111)
+plot_error_with_visibility(axes2, time_s[valid], pos_error, beacon_visible[valid],
+                           label='Position error')
+axes2.set_xlabel('Time (s)')
+axes2.set_ylabel('Position error (m)')
+axes2.set_title('Particle filter position error with beacon visibility')
+axes2.legend(loc='upper right')
+
+error_plot_filename = 'position_error.png'
+fig2.savefig(error_plot_filename, bbox_inches='tight')
+print('Saving position error plot to', error_plot_filename)
+
 # Display final plot
 print('Done, displaying final plot')
 ioff()
 show()
 
 # Save final plot to file
-plot_filename = 'path.pdf'
+plot_filename = 'path.png'
 print('Saving final plot to', plot_filename)
 
 plot_path(axes, est_poses, 'r-', label='PF')
