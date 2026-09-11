@@ -95,7 +95,6 @@ def gv_func(xv, uv):
     # TODO: [CHECK] Return predicted state vector using motion model
 
 
-    # The demo has no acceleration command, so ``uv`` is normally all zeros.
     return A @ xv + uv
 
 
