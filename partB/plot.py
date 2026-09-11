@@ -133,6 +133,34 @@ def plot_path_with_visibility(axes, poses, fmt='-', colours=('red', 'green'),
     axes.plot(x[k:n], y[k:n], fmt, label=label, color=colours[int(visibility[m])])
 
 
+def plot_error_with_visibility(axes, t, error, visibility, colour='tab:red',
+                               span_colour='tab:green', span_alpha=0.15,
+                               label=None):
+    """Plot an error trace over time, shading periods when a beacon is visible.
+
+    `t` and `error` are 1-D arrays of the same length; `visibility` is a
+    boolean array (same length) that is True while a beacon is in view.
+    """
+    visibility = np.asarray(visibility, dtype=bool)
+
+    # Shade each contiguous beacon-visible span, with a single legend entry
+    shaded_label = 'Beacon visible'
+    start = None
+    for n in range(len(visibility)):
+        if visibility[n] and start is None:
+            start = n
+        elif not visibility[n] and start is not None:
+            axes.axvspan(t[start], t[n - 1], color=span_colour,
+                        alpha=span_alpha, label=shaded_label)
+            shaded_label = None
+            start = None
+    if start is not None:
+        axes.axvspan(t[start], t[-1], color=span_colour, alpha=span_alpha,
+                    label=shaded_label)
+
+    axes.plot(t, error, color=colour, label=label)
+
+
 def plot_beacons(axes, beacons, colour='blue', label=None):
     """Plot beacon poses."""
 
